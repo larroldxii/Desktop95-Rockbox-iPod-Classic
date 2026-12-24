@@ -45,4 +45,6 @@ KOTLIN_HOME=... KEYSTORE_PASSWORD=... sh customizer/android/build.sh /full/path/
 - Use Kotlin 1.9.25: the 2.x library doesn't work with the dex tool used here.
 - The APK signing key is not in this repository. Phones only accept an update signed with the same key, and `versionCode` has to go up each release.
 
-Fonts and other third-party parts are listed in [NOTICE.md](NOTICE.md).
+## License
+
+The project's own code, including the artwork it draws, is under the [MIT license](LICENSE). Fonts and other parts made by others keep their own licenses, listed in [NOTICE.md](NOTICE.md).

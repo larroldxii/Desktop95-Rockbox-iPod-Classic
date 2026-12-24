@@ -1,8 +1,20 @@
 # Third-party parts
 
+The [MIT license](LICENSE) covers this project's own code, including the artwork it draws. It does not cover the parts below, which belong to others and keep their own licenses:
+
+- Adobe Helvetica bitmap fonts: the notices below.
+- Terminus fonts: [SIL Open Font License 1.1](licenses/Terminus-OFL.txt).
+- `customizer/windows/webview2/WebView2Loader.dll`, also inside the Windows app: [Microsoft's license](licenses/WebView2Loader.txt).
+- Kotlin standard library, inside the Android app: [Apache License 2.0](licenses/Kotlin-Apache-2.0.txt).
+- Rust packages inside the Windows app: listed in `customizer/windows/Cargo.lock`, each under its own license.
+
+Rockbox itself is not included. This project is not affiliated with Apple, Microsoft or Rockbox.
+
+## Fonts
+
 The theme's bitmap fonts come from the Rockbox source (github.com/Rockbox/rockbox, `fonts/`). They are packed into `customizer/core/template.js`, the built theme and the apps. Notices from the font files:
 
-## 15-Adobe-Helvetica
+### 15-Adobe-Helvetica
 
 ```
 $XConsortium: helvR12.bdf,v 1.15 95/01/26 18:02:58 gildea Exp $
@@ -33,7 +45,7 @@ $Id$
 "Helvetica is a trademark of Linotype-Hell AG and/or its subsidiaries.  "
 ```
 
-## 14-Adobe-Helvetica-Bold
+### 14-Adobe-Helvetica-Bold
 
 ```
 $Xorg: $
@@ -64,7 +76,7 @@ ISO10646-1 extension by Markus Kuhn <mkuhn@acm.org>, 2001-03-20
 "Helvetica is a trademark of Linotype-Hell AG and/or its subsidiaries.  "
 ```
 
-## 16-Adobe-Helvetica-Bold
+### 16-Adobe-Helvetica-Bold
 
 ```
 $Xorg: $
@@ -95,7 +107,7 @@ ISO10646-1 extension by Markus Kuhn <mkuhn@acm.org>, 2001-03-20
 "Helvetica is a trademark of Linotype-Hell AG and/or its subsidiaries.  "
 ```
 
-## 18-Adobe-Helvetica
+### 18-Adobe-Helvetica
 
 ```
 $Xorg: $
@@ -126,7 +138,7 @@ ISO10646-1 extension by Markus Kuhn <mkuhn@acm.org>, 2001-03-20
 "Helvetica is a trademark of Linotype-Hell AG and/or its subsidiaries.  "
 ```
 
-## 18-Adobe-Helvetica-Bold
+### 18-Adobe-Helvetica-Bold
 
 ```
 $Xorg: $
@@ -157,7 +169,7 @@ ISO10646-1 extension by Markus Kuhn <mkuhn@acm.org>, 2001-03-20
 "Helvetica is a trademark of Linotype-Hell AG and/or its subsidiaries.  "
 ```
 
-## 27-Adobe-Helvetica-Bold
+### 27-Adobe-Helvetica-Bold
 
 ```
 $Xorg: $
@@ -188,18 +200,16 @@ ISO10646-1 extension by Markus Kuhn <mkuhn@acm.org>, 2001-03-20
 "Helvetica is a trademark of Linotype-Hell AG and/or its subsidiaries.  "
 ```
 
-## 16-Terminus
+### 16-Terminus
 
 ```
 "Copyright (C) 2020 Dimitar Toshkov Zhekov"
 "Licensed under the SIL Open Font License, Version 1.1"
 ```
 
-## 16-Terminus-Bold
+### 16-Terminus-Bold
 
 ```
 "Copyright (C) 2020 Dimitar Toshkov Zhekov"
 "Licensed under the SIL Open Font License, Version 1.1"
 ```
-
-`customizer/windows/webview2/WebView2Loader.dll` is Microsoft's WebView2 loader. The Windows app uses the Rust packages listed in `customizer/windows/Cargo.lock`, and the Android app includes parts of the Kotlin standard library. Each keeps its own license.
