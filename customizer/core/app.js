@@ -1,7 +1,7 @@
 "use strict";
 const T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
 // The icon keys match icon-*.bmp; n = positions in T.names used for the label under it.
-const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["item",[]]];
+const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["radio",[10]],["item",[]]];
 const SWATCHES=["#000080","#800000","#C04000","#806000","#006000","#006868","#0050A0","#4B0082","#800060","#404040","#000000","#A01040"];
 const MAXPX=64;
 const b64bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -50,7 +50,7 @@ function tone(img,snap){
   return img}
 
 /* ---------- state ---------- */
-const S={view:"desk",wall:null,zoom:100,dark:0,cx:.5,cy:.5,color:"#008080",hl:"#000080",mono:0,list:"classic",play:"classic",names:[...T.names],icons:{},lists:{},players:{},stock:{},pv:{}};
+const S={view:"desk",wall:null,zoom:100,dark:0,cx:.5,cy:.5,color:"#008080",hl:"#000080",mono:0,list:"classic",play:"classic",boot:"sky",bootPos:50,bootPic:null,names:[...T.names],icons:{},lists:{},players:{},stock:{},pv:{}};
 function wallCanvas(){
   const c=canvas(W,H),x=c.getContext("2d");
   if(!S.wall){x.fillStyle=`rgb(${flat(rgb(S.color))})`;x.fillRect(0,0,W,H);return c}
@@ -105,6 +105,7 @@ function desktop(x,behind){ICONS.slice(0,9).forEach(([k,n],i)=>{
   label(x,name,cx+Math.max(0,(64-width(name))>>1),cy+41,"#fff");x.restore()})}
 // One whole iPod screen on the wallpaper, in the user's colors. The iPod draws the album cover, so that stays as it is.
 function paint(x,view,id){
+  if(view==="boot"){paintBoot(x,id);return}
   x.drawImage(wallC,0,0);
   if(view==="play")paintPlay(x,id);else if(view==="list"){paintList(x,id);x.drawImage(S.pv.song,0,216)}else{desktop(x);x.drawImage(S.pv.bar,0,216)}
   toneScreen(x,view==="play"?T.players[id]?.art||ART:view==="list"&&T.lists[id]?.art)}
@@ -112,15 +113,45 @@ let wallC;
 function draw(redoWall){
   $("hl-warn").hidden=lum(toned(S.hl))<=.183;$("mono-out").textContent=S.mono?S.mono+"%":"Off";$("art-note").hidden=!S.mono;
   if(redoWall||!wallC)wallC=wallCanvas();
-  const x=$("cv").getContext("2d");x.imageSmoothingEnabled=false;paint(x,S.view,S.view==="play"?S.play:S.list);
-  if(!$("p-list").hidden)thumbs();
+  const x=$("cv").getContext("2d");x.imageSmoothingEnabled=false;paint(x,S.view,S.view==="play"?S.play:S.view==="boot"?S.boot:S.list);
+  if(!$("p-list").hidden)thumbs("list","play");if(!$("p-wall").hidden)thumbs("boot");
   const d=wallC.getContext("2d").getImageData(0,24,W,192).data,sum=[0,0,0];for(let i=0;i<d.length;i+=16)for(let j=0;j<3;j++)sum[j]+=d[i+j];
   const a=grey(sum.map(v=>v/(d.length/16)),S.mono),b=grey(rgb(S.hl),S.mono);$("hl-blend").hidden=Math.max(...a.map((v,i)=>Math.abs(v-b[i])))>=28;
   $("cv").classList.toggle("drag",!!S.wall)}
 
 function toneScreen(x,art){if(!S.mono)return;const a=art&&x.getImageData(...art);x.putImageData(tone(x.getImageData(0,0,W,H)),0,0);if(a)x.putImageData(a,art[0],art[1])}
 // Small live pictures of every style, with the user's own wallpaper and colors.
-function thumbs(){document.querySelectorAll("[data-style]").forEach(b=>{const v=b.dataset.style,id=b.dataset.id;paint(b.querySelector("canvas").getContext("2d"),v,id);b.setAttribute("aria-pressed",id===S[v])})}
+function thumbs(...views){document.querySelectorAll("[data-style]").forEach(b=>{const v=b.dataset.style,id=b.dataset.id;if(!views.includes(v))return;b.hidden=id==="own"&&!S.bootPic;if(b.hidden)return;paint(b.querySelector("canvas").getContext("2d"),v,id);b.setAttribute("aria-pressed",id===S[v])})}
+
+/* ---------- startup screen ---------- */
+// Rockbox's logo is a plain 320x98 picture inside its program file, rockbox.ipod. Only those bytes and the checksum change,
+// so it stays the user's own Rockbox version. The same picture is in the builds for the iPod Classic and the iPod Video.
+const BOOT={w:W,h:98,y:10,size:W*98*2,probe:20132,bytes:"d9add9adb8a5b9a51aae169501004083",crc:637746765,sum:{ip6g:71,ipvd:5}};
+function bootCanvas(id){
+  const c=canvas(BOOT.w,BOOT.h),x=c.getContext("2d");
+  if(id!=="own"||!S.bootPic){x.drawImage(S.boots[id]||S.boots.sky,0,0);return c}
+  const p=S.bootPic,k=Math.max(BOOT.w/p.width,BOOT.h/p.height),sw=BOOT.w/k,sh=BOOT.h/k,t=S.bootPos/100;
+  x.drawImage(shrink(p,(p.width-sw)*t,(p.height-sh)*t,sw,sh,BOOT.w,BOOT.h),0,0);return c}
+function paintBoot(x,id){x.fillStyle="#000";x.fillRect(0,0,W,H);x.drawImage(bootCanvas(id),0,BOOT.y);const v="Ver. 4.0";label(x,v,(W-width(v,SYS))>>1,H-8,"#fff",SYS)}
+const SYS="08-Schumacher-Clean",BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+// The iPod's own pixels, 5+6+5 bits, with a fine pattern so skies don't show steps.
+function pixels565(c){
+  const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data,o=new Uint8Array(c.width*c.height*2),q=(v,m,t)=>Math.min(m,Math.floor(v*m/255+t));
+  for(let i=0,n=0;i<d.length;i+=4,n+=2){const p=i/4,t=(BAYER[(p/c.width&3)*4+(p%c.width&3)]+.5)/16,v=q(d[i],31,t)<<11|q(d[i+1],63,t)<<5|q(d[i+2],31,t);o[n]=v&255;o[n+1]=v>>8}
+  return o}
+function findLogo(u){
+  const p=BOOT.bytes.match(/../g).map(h=>parseInt(h,16));
+  for(let i=u.indexOf(p[0],BOOT.probe+8);i>=0;i=u.indexOf(p[0],i+1))if(p.every((v,j)=>u[i+j]===v)){const at=i-BOOT.probe;if(at+BOOT.size<=u.length&&crc(u.subarray(at,at+BOOT.size))===BOOT.crc)return at}
+  return-1}
+// now = the program file on the iPod, kept = the copy made before the first change, if any. Returns the new file, or null to leave it alone.
+function withStartup(now,kept,pic){
+  const model=String.fromCharCode(...now.subarray(4,8)),start=BOOT.sum[model];if(start===undefined)throw Error("This Rockbox is for another player. The startup screen works on the iPod Classic and the 5th gen iPod.");
+  let at=findLogo(now),from=now;
+  if(at<0&&kept&&kept.length===now.length&&(at=findLogo(kept))>=0){from=kept;for(let i=4;i<now.length;i++)if((i<at||i>=at+BOOT.size)&&now[i]!==kept[i]){at=-1;break}}
+  if(at<0)throw Error("The app can't find the logo in this Rockbox version, so nothing was changed.");
+  const out=from.slice();if(pic)out.set(pic,at);
+  let sum=start;for(let i=8;i<out.length;i++)sum=sum+out[i]>>>0;new DataView(out.buffer).setUint32(0,sum);
+  return out}
 
 /* ---------- checks ---------- */
 function nameProblem(s){
@@ -129,16 +160,16 @@ function nameProblem(s){
   if([...s].some(c=>!glyph(c)))return"The iPod font doesn't have one of these characters.";
   if(width(s.trim())>MAXPX)return"Too long, it will be cut off. Shorten it.";
   return""}
-function themeProblem(s){
-  if(!s)return"Type a name for the theme.";
-  if(!/^[A-Za-z0-9][A-Za-z0-9 _-]*$/.test(s))return"Use only letters, numbers, spaces, - and _ in the theme name, starting with a letter or number.";
+function themeProblem(s,what="theme"){
+  if(!s)return`Type a name for the ${what}.`;
+  if(!/^[A-Za-z0-9][A-Za-z0-9 _-]*$/.test(s))return`Use only letters, numbers, spaces, - and _ in the ${what} name, starting with a letter or number.`;
   if(/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s))return"Windows doesn't allow that name. Choose another.";
   return""}
 const lum=h=>{const[r,g,b]=rgb(h).map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
 
 /* ---------- theme in, theme out ---------- */
 function build(id){
-  const f={},L=T.lists[S.list],P=T.players[S.play],fill=s=>s.replace(/\{\{N(\d)\}\}/g,(_,i)=>S.names[i].trim()).replaceAll("{{HL}}",toned(S.hl).slice(1).toUpperCase()).replaceAll("{{NV}}",toned("#000080").slice(1).toUpperCase()).replaceAll("{{ID}}",id);
+  const f={},L=T.lists[S.list],P=T.players[S.play],fill=s=>s.replace(/\{\{N(\d+)\}\}/g,(_,i)=>S.names[i].trim()).replaceAll("{{HL}}",toned(S.hl).slice(1).toUpperCase()).replaceAll("{{NV}}",toned("#000080").slice(1).toUpperCase()).replaceAll("{{ID}}",id);
   f[`themes/${id}.cfg`]=text(fill(T.cfg).replace("008080",toned("#008080").slice(1).toUpperCase()));
   // The first line and the color-*.bmp files remember the full colors, so the slider still works after reopening.
   f[`wps/${id}.sbs`]=text((S.mono?`# MONOCHROME ${S.mono} ${S.hl.slice(1).toUpperCase()}\n`:"")+(P?`# PLAYER ${S.play}\n`:"")+fill(L?L.sbs:T.sbs));
@@ -161,7 +192,9 @@ function build(id){
   return f}
 function parseSbs(s,style){ // the template with holes is also the pattern that finds the names and the color
   const order=[],norm=t=>t.replace(/\r/g,"").trim();
-  const p=norm(T.lists[style]?.sbs||T.sbs).split(/(\{\{\w+\}\})/).map(t=>{const m=/^\{\{(\w+)\}\}$/.exec(t);if(m){order.push(m[1]);return m[1]==="HL"||m[1]==="NV"?"([0-9a-fA-F]{6})":"([^|<>\\n]*?)"}return t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}).join("");
+  let known=norm(T.lists[style]?.sbs||T.sbs);
+  if(!s.includes("icon-radio"))known=known.replace(/%xl\(icon-radio,.*\n/,"").replace("%xd(icon-radio)","%xd(icon-item)").replace("{{N10}}","Open"); // from before version 1.6
+  const p=known.split(/(\{\{\w+\}\})/).map(t=>{const m=/^\{\{(\w+)\}\}$/.exec(t);if(m){order.push(m[1]);return m[1]==="HL"||m[1]==="NV"?"([0-9a-fA-F]{6})":"([^|<>\\n]*?)"}return t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}).join("");
   const m=new RegExp("^"+p+"$").exec(norm(s));if(!m)return null;
   const o={};order.forEach((k,i)=>o[k]=m[i+1]);return o}
 function open(files){
@@ -177,7 +210,7 @@ function open(files){
   for(let i=4;i<d.length&&one;i++)one=d[i]===d[i%4];
   if(one){S.wall=null;S.color="#"+[d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,"0")).join("")}
   for(const[k]of ICONS){const px=c=>c.getContext("2d").getImageData(0,0,c.width,c.height).data.join(),n=icons[k];S.icons[k]=n&&px(n)!==px(S.stock[k])?n:S.stock[k]}
-  if(got){S.names=S.names.map((n,i)=>got["N"+i]??n);if(/^[0-9a-f]{6}$/i.test(got.HL))S.hl="#"+got.HL.toLowerCase()}
+  S.names[10]=T.names[10];if(got){S.names=S.names.map((n,i)=>got["N"+i]??n);if(/^[0-9a-f]{6}$/i.test(got.HL))S.hl="#"+got.HL.toLowerCase()}
   sync();return!!got}
 
 /* ---------- zip (stored, no compression) ---------- */
@@ -200,15 +233,29 @@ function ask(title,msg,buttons){return new Promise(done=>{
   $("dlg-t").textContent=title;$("dlg-m").textContent=msg;$("dlg-b").replaceChildren(...buttons.map(([t,v],i)=>{const b=document.createElement("button");b.className="b"+(i===buttons.length-1?" go":"");b.textContent=t;b.onclick=()=>{$("dlg").close(v)};return b}));
   $("dlg").returnValue="";$("dlg").onclose=()=>done($("dlg").returnValue);$("dlg").showModal()})}
 function tab(id){for(const t of document.querySelectorAll("[role=tab]")){const on=t.id===id;t.setAttribute("aria-selected",on);t.tabIndex=on?0:-1;$(t.getAttribute("aria-controls")).hidden=!on}}
-document.querySelectorAll("[role=tab]").forEach((t,i,all)=>{t.onclick=()=>{tab(t.id);if(t.id==="t-list"&&S.view==="desk")showView("list");else draw()};t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=all[(i+d+all.length)%all.length];n.click();n.focus()}}});
+document.querySelectorAll("[role=tab]").forEach((t,i,all)=>{t.onclick=()=>{tab(t.id);if(t.id==="t-list"&&S.view!=="play")showView("list");else draw()};t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=all[(i+d+all.length)%all.length];n.click();n.focus()}}});
 function showView(v){S.view=v;document.querySelectorAll("[data-view]").forEach(o=>o.setAttribute("aria-pressed",o.dataset.view===v));draw()}
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
 let onPick;
 function pick(fn){onPick=fn;$("file").value="";$("file").click()}
-$("file").onchange=()=>{const f=$("file").files[0];if(!f)return;const r=new FileReader,im=new Image;
-  r.onload=()=>{im.src=r.result};r.onerror=im.onerror=()=>ask("Picture","That file couldn't be opened as a picture. Try a JPG or PNG.",[["OK","ok"]]);
-  im.onload=()=>{const k=Math.min(1,2560/Math.max(im.naturalWidth,im.naturalHeight)),c=canvas(Math.max(1,Math.round(im.naturalWidth*k)),Math.max(1,Math.round(im.naturalHeight*k)));c.getContext("2d").drawImage(im,0,0,c.width,c.height);onPick(c)};r.readAsDataURL(f)};
-$("pick-wall").onclick=()=>pick(c=>{S.wall=c;S.zoom=100;S.dark=0;S.cx=S.cy=.5;sync()});
+// Any picture the browser can open, as a canvas of a sensible size.
+function toCanvas(url){return new Promise((ok,no)=>{const im=new Image,bad=()=>no(Error("That couldn't be opened as a picture. Try a JPG or PNG."));im.onerror=bad;
+  im.onload=()=>{if(!im.naturalWidth||!im.naturalHeight)return bad();const k=Math.min(1,2560/Math.max(im.naturalWidth,im.naturalHeight)),c=canvas(Math.max(1,Math.round(im.naturalWidth*k)),Math.max(1,Math.round(im.naturalHeight*k)));c.getContext("2d").drawImage(im,0,0,c.width,c.height);ok(c)};im.src=url})}
+$("file").onchange=()=>{const f=$("file").files[0];if(!f)return;const r=new FileReader,bad=e=>ask("Picture",e.message||"That file couldn't be opened.",[["OK","ok"]]);
+  r.onload=()=>toCanvas(r.result).then(onPick,bad);r.onerror=bad;r.readAsDataURL(f)};
+/* A picture from a link. The app downloads it, because a web page may not read pictures from other websites. */
+let linkTry=0;
+function pickLink(fn){onPick=fn;$("link-url").value="";linkFail();$("link").showModal()}
+function linkFail(m){$("link-err").textContent=m||"";$("link-err").hidden=!m;$("link-go").disabled=false;$("link-go").textContent="Use picture"}
+function linkOf(s){s=s.trim();if(/^data:image\//i.test(s))return s;if(!s)throw Error("Paste a link first.");if(!/^[a-z][a-z0-9+.-]*:/i.test(s))s="https://"+s;
+  let u;try{u=new URL(s)}catch{throw Error("That isn't a link. It should start with https://")}if(!/^https?:$/.test(u.protocol)||!u.hostname.includes(".")&&!u.port)throw Error("That isn't a link to a website. It should start with https://");return u.href}
+$("link-form").onsubmit=async e=>{e.preventDefault();if($("link-go").disabled)return;const n=++linkTry;linkFail();
+  try{const u=linkOf($("link-url").value);$("link-go").disabled=true;$("link-go").textContent="Getting it…";
+    const c=await toCanvas(u.startsWith("data:")?u:"data:application/octet-stream;base64,"+await Host.fetch(u));
+    if(n!==linkTry)return;linkFail();$("link").close();onPick(c)}catch(x){if(n===linkTry)linkFail(x.message)}};
+$("link-no").onclick=()=>$("link").close();$("link").onclose=()=>linkTry++;
+const setWall=c=>{S.wall=c;S.zoom=100;S.dark=0;S.cx=S.cy=.5;sync()};
+$("pick-wall").onclick=()=>pick(setWall);$("link-wall").onclick=()=>pickLink(setWall);
 $("plain").onclick=()=>{S.wall=null;sync()};
 $("zoom").oninput=e=>{S.zoom=+e.target.value;draw(1)};
 $("dark").oninput=e=>{S.dark=+e.target.value;draw(1)};
@@ -238,19 +285,77 @@ function colorWheel(box,onChange){
 const setWallWheel=colorWheel($("plain-tools"),c=>{S.color=c;draw(1)}),setHlWheel=colorWheel($("hl-tools"),c=>setHl(c));
 function setHl(h){S.hl=h;setHlWheel(h);[...$("sw").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===h));draw()}
 $("sw").append(...SWATCHES.map(c=>{const b=document.createElement("button");b.dataset.c=c.toLowerCase();b.style.background=c;b.setAttribute("aria-label",c);b.onclick=()=>setHl(b.dataset.c);return b}));
-const TITLES={files:"Files",database:"Database",playing:"Now playing",settings:"Settings",recording:"Recording",playlists:"Playlists",plugins:"Plugins",system:"System",shortcuts:"Shortcuts",item:"Anything else"};
+const TITLES={files:"Files",database:"Database",playing:"Now playing",settings:"Settings",recording:"Recording",playlists:"Playlists",plugins:"Plugins",system:"System",radio:"FM Radio, 5th gen only",shortcuts:"Shortcuts",item:"Anything else"};
 function iconRows(){$("icons").replaceChildren(...ICONS.map(([k,ns])=>{
   const li=document.createElement("li"),c=canvas(32,32),n=document.createElement("div"),a=document.createElement("div"),btn=(t,fn)=>{const b=document.createElement("button");b.className="b";b.textContent=t;b.setAttribute("aria-label",`${t} for ${TITLES[k]}`);b.onclick=fn;a.append(b);return b};
   c.getContext("2d").drawImage(S.icons[k],0,0);n.className="n";a.className="a";let show;
   if(!ns.length)n.textContent="Anything else on the main menu";
   ns.forEach(i=>{const l=document.createElement("label"),inp=document.createElement("input"),w=document.createElement("span");l.append(ns.length>1?(i===2?"When stopped":"When playing"):TITLES[k],inp);inp.type="text";inp.maxLength=20;inp.value=S.names[i];inp.spellcheck=false;w.className="warn";
     const chk=()=>{const p=nameProblem(inp.value);w.textContent=p;w.hidden=!p};inp.oninput=()=>{S.names[i]=inp.value;chk();show();draw()};chk();n.append(l,w)});
-  btn("Picture",()=>pick(src=>{const s=Math.max(src.width,src.height),k2=32/s,w=Math.max(1,Math.round(src.width*k2)),h=Math.max(1,Math.round(src.height*k2)),o=canvas(32,32);o.getContext("2d").drawImage(shrink(src,0,0,src.width,src.height,w,h),(32-w)>>1,(32-h)>>1);S.icons[k]=o;iconRows();draw()}));
+  const setIcon=src=>{const s=Math.max(src.width,src.height),k2=32/s,w=Math.max(1,Math.round(src.width*k2)),h=Math.max(1,Math.round(src.height*k2)),o=canvas(32,32);o.getContext("2d").drawImage(shrink(src,0,0,src.width,src.height,w,h),(32-w)>>1,(32-h)>>1);S.icons[k]=o;iconRows();draw()};
+  btn("Picture",()=>pick(setIcon));btn("Link",()=>pickLink(setIcon));
   const reset=btn("Reset",()=>{S.icons[k]=S.stock[k];ns.forEach(i=>S.names[i]=T.names[i]);iconRows();draw()});show=()=>reset.hidden=S.icons[k]===S.stock[k]&&ns.every(i=>S.names[i]===T.names[i]);show();
   li.append(c,n,a);return li}))}
-for(const[box,view,styles]of[["lists","list",T.lists],["players","play",T.players]])$(box).append(...["classic",...Object.keys(styles)].map(id=>{const b=document.createElement("button"),n=document.createElement("span");b.dataset.style=view;b.dataset.id=id;n.textContent=styles[id]?.label||"Classic";b.append(canvas(W,H),n);b.onclick=()=>{S[view]=id;showView(view)};return b}));
+const BOOTS={sky:{label:"Sky"},window:{label:"Window"},prompt:{label:"Prompt"},own:{label:"Your picture"}};
+for(const[box,view,styles]of[["lists","list",T.lists],["players","play",T.players],["boots","boot",BOOTS]])$(box).append(...[...view==="boot"?[]:["classic"],...Object.keys(styles)].map(id=>{const b=document.createElement("button"),n=document.createElement("span");b.dataset.style=view;b.dataset.id=id;n.textContent=styles[id]?.label||"Classic";b.append(canvas(W,H),n);b.onclick=()=>{S[view]=id;if(view==="boot")bootTools();showView(view)};return b}));
+function bootTools(){$("boot-tools").hidden=S.boot!=="own";$("boot-pos").value=S.bootPos}
+const setBoot=c=>{S.bootPic=c;S.boot="own";S.bootPos=50;bootTools();showView("boot")};
+$("pick-boot").onclick=()=>pick(setBoot);$("link-boot").onclick=()=>pickLink(setBoot);
+$("boot-pos").oninput=e=>{S.bootPos=+e.target.value;if(S.view==="boot")draw();else showView("boot")};
 $("mono").oninput=e=>{S.mono=+e.target.value;draw()};
-function sync(){$("mono").value=S.mono;$("plain").hidden=!S.wall;$("photo-tools").hidden=!S.wall;$("plain-tools").hidden=!!S.wall;setWallWheel(S.color);$("zoom").value=S.zoom;$("dark").value=S.dark;iconRows();setHl(S.hl);draw(1)}
+function sync(){bootTools();$("mono").value=S.mono;$("plain").hidden=!S.wall;$("photo-tools").hidden=!S.wall;$("plain-tools").hidden=!!S.wall;setWallWheel(S.color);$("zoom").value=S.zoom;$("dark").value=S.dark;iconRows();setHl(S.hl);draw(1)}
+
+function bootFail(m){$("boot-err").textContent=m||"";$("boot-err").hidden=!m}
+async function putStartup(own){
+  if(busy)return;busy=true;bootFail();refresh();$("boot-save").disabled=$("boot-undo").disabled=true;let end="Ready";
+  try{
+    if(!dev())throw Error("Find your iPod first, in the Save tab.");
+    const go=own?"Put on iPod":"Use Rockbox logo";
+    if(await ask(own?"Startup screen":"Rockbox logo",(own?"Put this startup screen on your iPod?":"Bring back the logo Rockbox came with?")+"\n\nThis changes one picture inside Rockbox's program file. Don't unplug the iPod until it's done.",[["Cancel",""],[go,"y"]])==="y"){
+      say("Reading Rockbox…");const r=await Host.startup(dev()),out=withStartup(b64bytes(r.now),r.kept?b64bytes(r.kept):null,own?pixels565(bootCanvas(S.boot)):null);
+      say("Writing…");await Host.keepStartup(dev(),bytesB64(out));end=own?"Startup screen saved":"Rockbox logo is back";
+      await ask("Done",`${own?"Your startup screen is":"The Rockbox logo is back"} on the iPod.\n\n${Host.eject}\n\nTo see it, turn the iPod off and on again.`,[["OK","ok"]])}
+  }catch(e){bootFail(e.message||String(e))}
+  busy=false;$("boot-save").disabled=$("boot-undo").disabled=false;refresh();say(end)}
+$("boot-save").onclick=()=>putStartup(true);$("boot-undo").onclick=()=>putStartup(false);
+
+/* ---------- presets: the whole design, kept by the app ---------- */
+const KEPT=["zoom","dark","cx","cy","color","hl","mono","list","play","boot","bootPos","names"];
+let presets=[],clean="";const asKept=new WeakMap;
+const ids=new WeakMap;let nextId=0;const idOf=c=>{if(!c)return 0;if(!ids.has(c))ids.set(c,++nextId);return ids.get(c)};
+// Tells whether anything changed since the design was last kept or opened.
+const mark=()=>JSON.stringify([KEPT.map(k=>S[k]),idOf(S.wall),idOf(S.bootPic),ICONS.map(([k])=>idOf(S.icons[k]))]);
+function preset(){
+  const d={v:1};for(const k of KEPT)d[k]=S[k];
+  // Big photos are kept as JPG. The same JPG goes into the next preset, so saving again never costs quality.
+  const keep=c=>{if(!asKept.has(c))asKept.set(c,c.width*c.height>640*480?c.toDataURL("image/jpeg",.95):c.toDataURL());return asKept.get(c)};
+  if(S.wall)d.wall=keep(S.wall);if(S.bootPic)d.bootPic=keep(S.bootPic);
+  d.icons={};for(const[k]of ICONS)if(S.icons[k]!==S.stock[k])d.icons[k]=S.icons[k].toDataURL();
+  const c=canvas(W,H);paint(c.getContext("2d"),"desk");return{thumb:c.toDataURL("image/jpeg",.85),design:d}}
+async function usePreset(d){ // the file could have been edited or come from another version, so nothing in it is taken on trust
+  const pic=s=>typeof s==="string"&&s.startsWith("data:image/")?toCanvas(s):null,num=(v,lo,hi,or)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):or,hex=(v,or)=>/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():or;
+  if(!d||typeof d!=="object")throw Error("This preset is damaged.");
+  const wall=await pic(d.wall),bootPic=await pic(d.bootPic),icons={};if(wall)asKept.set(wall,d.wall);if(bootPic)asKept.set(bootPic,d.bootPic);for(const[k]of ICONS){const c=await pic(d.icons?.[k]);icons[k]=c&&c.width===32&&c.height===32?c:S.stock[k]}
+  Object.assign(S,{wall,icons,bootPic,boot:Object.hasOwn(BOOTS,d.boot)&&(d.boot!=="own"||bootPic)?d.boot:"sky",bootPos:num(d.bootPos,0,100,50),zoom:num(d.zoom,100,400,100),dark:num(d.dark,0,80,0),cx:num(d.cx,0,1,.5),cy:num(d.cy,0,1,.5),mono:num(d.mono,0,100,0),color:hex(d.color,"#008080"),hl:hex(d.hl,"#000080"),
+    list:Object.hasOwn(T.lists,d.list)?d.list:"classic",play:Object.hasOwn(T.players,d.play)?d.play:"classic",names:T.names.map((n,i)=>typeof d.names?.[i]==="string"?d.names[i].slice(0,20):n)});
+  sync();clean=mark()}
+function preFail(m){$("pre-err").textContent=m||"";$("pre-err").hidden=!m}
+async function preWork(msg,fn){if(busy)return;busy=true;preFail();say(msg);refresh();$("pre-save").disabled=true;let end="Ready";try{end=await fn()||end}catch(e){preFail(e.message||String(e))}busy=false;$("pre-save").disabled=false;refresh();say(end)}
+async function showPresets(){
+  presets=await Host.presets();$("pre-none").hidden=presets.length>0;
+  $("presets").replaceChildren(...presets.map(({name,thumb})=>{
+    const li=document.createElement("li"),b=document.createElement("button"),im=document.createElement("img"),n=document.createElement("span"),x=document.createElement("button");
+    im.alt="";if(/^data:image\//.test(thumb))im.src=thumb;n.className="name";n.textContent=n.title=name;b.setAttribute("aria-label","Open "+name);b.append(im,n);
+    b.onclick=()=>preWork("Opening…",async()=>{if(mark()!==clean&&await ask("Open preset",`Open "${name}"? What you have in the editor now isn't kept in a preset and will be replaced.`,[["Cancel",""],["Open","y"]])!=="y")return;
+      await usePreset((await Host.preset(name)).design);$("pre-name").value=name;return"Opened "+name});
+    x.className="del";x.textContent="Delete";x.setAttribute("aria-label","Delete "+name);
+    x.onclick=()=>preWork("Deleting…",async()=>{if(await ask("Delete preset",`Delete "${name}"? This can't be undone. Themes on your iPod stay.`,[["Cancel",""],["Delete","y"]])!=="y")return;await Host.dropPreset(name);await showPresets();return"Deleted "+name});
+    li.append(b,x);return li}))}
+$("pre-form").onsubmit=e=>{e.preventDefault();preWork("Saving…",async()=>{
+  let name=$("pre-name").value.trim();const p=themeProblem(name,"preset");if(p)throw Error(p);
+  const old=presets.find(o=>o.name.toLowerCase()===name.toLowerCase());
+  if(old){name=old.name;if(await ask("Replace preset",`Replace "${name}" with the design you have now?`,[["Cancel",""],["Replace","y"]])!=="y")return}
+  await Host.keepPreset(name,preset());clean=mark();await showPresets();return"Saved preset "+name})};
 
 /* ---------- saving ---------- */
 let devices=[],info={all:[],ours:[]},busy=false;
@@ -276,7 +381,7 @@ $("over").onchange=refresh;
 $("load").onclick=()=>work("Opening…",async()=>{
   const id=$("over").value;if(await ask("Open theme",`Open "${id}"? What you have in the editor now will be replaced.`,[["Cancel",""],["Open","y"]])!=="y")return;
   const raw=await Host.read(dev(),id),f={};for(const k in raw)f[k]=b64bytes(raw[k]);
-  return open(f)?`Opened ${id}`:`Opened the pictures of ${id}. Its names and color were changed by hand, so check those.`});
+  const whole=open(f);clean=mark();return whole?`Opened ${id}`:`Opened the pictures of ${id}. Its names and color were changed by hand, so check those.`});
 function ready(){const i=S.names.findIndex(n=>nameProblem(n));if(i>=0){tab("t-icons");document.querySelectorAll("#icons input")[i].focus();say("Fix the icon name marked in red");return false}return true}
 async function chosen(){
   const over=mode()==="over",id=over?$("over").value:$("name").value.trim();
@@ -296,9 +401,10 @@ $("zip").onclick=()=>{if(ready())work("Saving…",async()=>{const{id}=await chos
   const im=b=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src="data:image/png;base64,"+b});
   for(const k in T.pv)S.pv[k]=await im(T.pv[k]);
   for(const[k]of ICONS)S.icons[k]=S.stock[k]=readBmp(b64bytes(T.img["icon-"+k]));
+  S.boots={};for(const k in T.boot)S.boots[k]=await im(T.boot[k]);
   for(const k in T.lists){S.lists[k]={};for(const i in T.lists[k].img)S.lists[k][i]=readBmp(b64bytes(T.lists[k].img[i]))}S.lists.light=S.lists.largeprint["row-note"];
   for(const k in T.players){const m=T.players[k],p=S.players[k]={};for(const i in m.img)p[i]=readBmp(b64bytes(m.img[i]));p.cover=shrink(S.pv.cover,0,0,136,136,m.art[2],m.art[3])}
   S.players.base={};for(const k of["state","shuffle","repeat","heart"])S.players.base[k]=readBmp(b64bytes(T.img[k]));
-  tab("t-wall");sync();refresh();
+  tab("t-wall");sync();refresh();clean=mark();showPresets().catch(e=>preFail(e.message));
   if(Host.auto)$("find").click();
 })();

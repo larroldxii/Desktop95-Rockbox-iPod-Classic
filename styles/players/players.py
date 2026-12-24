@@ -124,7 +124,7 @@ for i,(t,y) in enumerate((("L",131),("R",149))):
     d.text((13,y-2),t,font=FB,fill=BK); sunken(d,26,y-3,309,y+12,WH)
     m=Image.new("RGB",(280,12),WH); back=Image.new("RGB",(280,12),WH); q=ImageDraw.Draw(m); r=ImageDraw.Draw(back)
     for x in range(1,280,7):
-        c=(0,192,0) if x<189 else (248,192,0) if x<245 else (240,32,0); q.rectangle((x,1,x+4,10),fill=c); r.rectangle((x,1,x+4,10),fill=LG)
+        c=(0,192,0) if x<92 else (248,160,0) if x<190 else (240,32,0); q.rectangle((x,1,x+4,10),fill=c); r.rectangle((x,1,x+4,10),fill=LG)
     s.pic(back,f"meter-back-{t.lower()}"); s.save(m,"meter"); s.part(28,y-1,280,12,f"%p{t}(0,0,280,12,meter.bmp,backdrop,meter-back-{t.lower()})"); s.m["bars"].append([f"meter-back-{t.lower()}","meter",28,y-1,.88-.12*i])
 tool(d,10,176,45); s.part(23,181,20,11,STATE); s.part(58,176,24,22,SHUF); s.part(84,176,24,22,REP); tool(d,110,176,23); s.part(116,181,12,11,HEART)
 sunken(d,140,178,309,195,WH); s.bar_(143,181,164,12,NAVY,WH,9); s.done()

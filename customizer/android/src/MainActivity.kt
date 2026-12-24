@@ -27,6 +27,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var web: WebView
+    private val presets by lazy { Presets(File(filesDir, "presets")) }
     private var picture: ValueCallback<Array<Uri>>? = null
     @Volatile private var folderCall = 0
     @Volatile private var zipCall = 0
@@ -103,6 +104,26 @@ class MainActivity : Activity() {
                     .setType("application/zip").putExtra(Intent.EXTRA_TITLE, q.getString("name"))
                 start(id, intent, ZIP)
             }
+            "startup" -> {
+                val startup = Startup(store(q))
+                val kept = startup.kept()?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
+                done(id, JSONObject().put("now", Base64.encodeToString(startup.now(), Base64.NO_WRAP)).put("kept", kept ?: JSONObject.NULL))
+            }
+            "keep-startup" -> {
+                Startup(store(q)).write(Base64.decode(q.getString("data"), Base64.DEFAULT))
+                done(id, true)
+            }
+            "fetch" -> done(id, Base64.encodeToString(Link.fetch(q.getString("url")), Base64.NO_WRAP))
+            "presets" -> done(id, presets.list())
+            "preset" -> done(id, presets.read(q.getString("name")))
+            "keep-preset" -> {
+                presets.keep(q.getString("name"), q.getJSONObject("preset"))
+                done(id, true)
+            }
+            "drop-preset" -> {
+                presets.delete(q.getString("name"))
+                done(id, true)
+            }
             else -> throw IOException("Unknown request")
         }
     }
@@ -127,7 +148,9 @@ class MainActivity : Activity() {
         themes.save(theme, files)
     }
 
-    private fun themes(q: JSONObject) = Themes(SafStore(contentResolver, Uri.parse(q.getString("dev"))))
+    private fun store(q: JSONObject) = SafStore(contentResolver, Uri.parse(q.getString("dev")))
+
+    private fun themes(q: JSONObject) = Themes(store(q))
 
     private fun device(tree: Uri) =
         JSONArray().put(JSONObject().put("id", tree.toString()).put("label", SafStore(contentResolver, tree).label))

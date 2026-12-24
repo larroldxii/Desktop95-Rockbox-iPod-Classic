@@ -1,6 +1,6 @@
 //! A small web server that only this PC can reach. It serves the editor and answers its requests.
 
-use crate::{platform, store};
+use crate::{link, platform, presets, startup, store};
 use serde_json::{json, Value};
 use std::error::Error;
 use std::io::Read;
@@ -104,6 +104,22 @@ fn api(method: &str, body: &[u8]) -> Result<Value, store::Error> {
             return Ok(json!(true));
         }
         "zip" => serde_json::to_value(store::save_zip(&platform::user_folder(platform::Folder::Downloads), &q.name, &q.data)?),
+        "startup" => serde_json::to_value(startup::read(&store::rockbox(&q.dev)?)?),
+        "keep-startup" => {
+            startup::write(&store::rockbox(&q.dev)?, &q.data.0)?;
+            return Ok(json!(true));
+        }
+        "fetch" => serde_json::to_value(store::Bytes(link::fetch(&q.url)?)),
+        "presets" => serde_json::to_value(presets::list(&presets::folder())?),
+        "preset" => return presets::read(&presets::folder(), &q.name),
+        "keep-preset" => {
+            presets::keep(&presets::folder(), &q.name, &q.preset)?;
+            return Ok(json!(true));
+        }
+        "drop-preset" => {
+            presets::delete(&presets::folder(), &q.name)?;
+            return Ok(json!(true));
+        }
         _ => return Err(store::Error::Told("unknown request".into())),
     };
     value.map_err(|e| store::Error::Told(e.to_string()))

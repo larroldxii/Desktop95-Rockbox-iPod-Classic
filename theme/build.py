@@ -83,13 +83,17 @@ def ic(k):
         d.ellipse((9,16,20,27),fill=WH,outline=DK); d.ellipse((13,20,16,23),fill=G,outline=DK)
     if k=="Shortcuts":
         R(3,3,28,28,f=WH); P([(15,7),(25,7),(25,17),(22,14),(17,19),(14,25),(8,25),(9,18),(14,13),(18,10)],BK)
+    if k=="Radio":                      # portable radio
+        d.line((7,10,25,1),fill=BK,width=2); d.ellipse((24,0,27,3),fill=G,outline=BK); R(1,10,30,29,f=(192,64,32)); d.line((2,11,29,11),fill=(255,160,112)); d.line((2,11,2,28),fill=(255,160,112))
+        d.ellipse((4,14,15,25),fill=(64,64,64),outline=BK); [d.line((6,y,13,y),fill=G) for y in(17,20,23)]
+        R(18,14,28,19,f=WH); d.line((20,17,26,17),fill=BK); d.line((24,15,24,18),fill=RED); d.ellipse((18,22,22,26),fill=G,outline=BK); d.ellipse((24,22,28,26),fill=G,outline=BK)
     if k=="Bookmarks":
         P([(4,5),(9,2),(28,2),(28,26),(23,30),(4,30)],(0,0,160)); R(4,5,23,30,f=(64,96,224)); d.line((9,3,26,3),fill=WH); P([(12,5),(18,5),(18,20),(15,17),(12,20)],RED)
     if k=="Item": P([(7,2),(20,2),(26,8),(26,29),(7,29)],WH); P([(20,2),(20,8),(26,8)],G)
     return im
 # (icon, label, Rockbox icon numbers that main menu rows carry)
 CW,CH=64,66
-ITEMS=[("Files","Files"),("Database","Database"),("Playing","Playing"),("Playing","Resume"),("Settings","Settings"),("Recording","Recording"),("Playlists","Playlists"),("Plugins","Plugins"),("System","System"),("Shortcuts","Shortcuts"),("Item","Open")]
+ITEMS=[("Files","Files"),("Database","Database"),("Playing","Playing"),("Playing","Resume"),("Settings","Settings"),("Recording","Recording"),("Playlists","Playlists"),("Plugins","Plugins"),("System","System"),("Shortcuts","Shortcuts"),("Item","Open"),("Radio","FM Radio")]   # only the 5th gen iPod has the radio
 # every icon is its own 32x32 file and pink (FF00FF) is see-through, so each can be swapped by hand
 ICONS=list(dict.fromkeys(k for k,_ in ITEMS))
 for k in ICONS: save(ic(k),f"icon-{k.lower()}.bmp")
@@ -282,7 +286,7 @@ wps=f"""# Desktop 95 - CD Player, 320x240
 {on(G)}%?mh<Hold|%?mv(2)<%pv dB|%pp of %pe>>
 {tray}"""
 # icon number carried by each main menu row in Rockbox 4.0 -> picture. %?LI starts at 1; the last slot is icon 0 (Database)
-M={29:0,20:4,21:5,2:6,9:7,24:8,10:9}
+M={29:0,28:11,20:4,21:5,2:6,9:7,24:8,10:9}
 def pick(f): return "%?LI<"+"|".join([f"%?mp<{f(3)}|{f(2)}|{f(2)}|{f(2)}|{f(2)}>" if i==25 else f(M.get(i,10)) for i in range(1,32)]+[f(1)])+">"
 sbs=f"""# Desktop 95 - desktop, lists and taskbar, 320x240
 # HIGHLIGHT COLOR: replace every {HL} in this file with your color.

@@ -1,6 +1,6 @@
 [package]
 name = "desktop95-customizer"
-version = "1.5.3"
+version = "1.6.0"
 edition = "2021"
 description = "Desktop95 Customizer"
 
@@ -11,6 +11,7 @@ serde_json = "1"
 tiny_http = "0.12"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 getrandom = "0.3"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
 
 [target.'cfg(windows)'.dependencies]
 wry = "0.53"

@@ -12,6 +12,8 @@ interface Store {
     fun has(path: String): Boolean
     fun read(path: String): ByteArray
     fun write(path: String, data: ByteArray)
+    /** Puts one file in the place of another in the same folder. */
+    fun replace(old: String, fresh: String)
 }
 
 /** The theme rules, the same as in the Windows app (windows/src/store.rs). */
@@ -61,7 +63,7 @@ class Themes(private val store: Store) {
     }
 
     companion object {
-        private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,40}")
+        val NAME = Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,40}")
         private val THEME_FILE = Regex("\\.(cfg|wps|sbs)$", RegexOption.IGNORE_CASE)
         private val PICTURE = Regex("(color-)?(icon-[a-z]+|wallpaper)\\.bmp")
         private val SKIN_PICTURE = Regex("[a-z0-9-]+\\.bmp")

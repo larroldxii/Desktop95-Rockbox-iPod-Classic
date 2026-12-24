@@ -1,0 +1,136 @@
+//! The picture Rockbox shows while it starts. It is part of Rockbox's program file, .rockbox/rockbox.ipod.
+//!
+//! The editor swaps the picture; this file makes sure that nothing else can change, and keeps a copy of the original.
+
+use crate::store::{told, write_file, Bytes, Error};
+use serde::Serialize;
+use std::fs;
+use std::path::Path;
+
+const PROGRAM: &str = "rockbox.ipod";
+const ORIGINAL: &str = "Desktop95-startup-original.ipod";
+/// 320 x 98 pixels of two bytes.
+const PICTURE: usize = 320 * 98 * 2;
+/// A 4-byte checksum and a 4-letter model name come before the program.
+const HEADER: usize = 8;
+
+#[derive(Serialize)]
+pub struct Startup {
+    now: Bytes,
+    kept: Option<Bytes>,
+}
+
+pub fn read(rb: &Path) -> Result<Startup, Error> {
+    Ok(Startup { now: Bytes(program(rb)?), kept: fs::read(rb.join(ORIGINAL)).ok().map(Bytes) })
+}
+
+fn program(rb: &Path) -> Result<Vec<u8>, Error> {
+    match fs::read(rb.join(PROGRAM)) {
+        Ok(data) if sound(&data) => Ok(data),
+        Ok(_) => told("Rockbox's program file on this iPod is damaged or not for an iPod. Install Rockbox again first."),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => told("Rockbox's program file, rockbox.ipod, isn't on this iPod."),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// The same check the iPod's bootloader makes, for the iPod Classic (ip6g) and the 5th gen iPod (ipvd).
+fn sound(data: &[u8]) -> bool {
+    let start: u32 = match data.get(4..HEADER) {
+        Some(b"ip6g") => 71,
+        Some(b"ipvd") => 5,
+        _ => return false,
+    };
+    let sum = data[HEADER..].iter().fold(start, |sum, b| sum.wrapping_add(u32::from(*b)));
+    data[..4] == sum.to_be_bytes()
+}
+
+/// Whether two program files are the same apart from one picture.
+fn same_program(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() || a[4..HEADER] != b[4..HEADER] {
+        return false;
+    }
+    let differs = |i: &usize| a[*i] != b[*i];
+    match ((HEADER..a.len()).find(differs), (HEADER..a.len()).rfind(differs)) {
+        (Some(first), Some(last)) => last - first < PICTURE,
+        _ => true,
+    }
+}
+
+pub fn write(rb: &Path, data: &[u8]) -> Result<(), Error> {
+    let now = program(rb)?;
+    if !sound(data) || !same_program(&now, data) {
+        return told("The changed program file didn't pass the check, so nothing was changed.");
+    }
+    let original = rb.join(ORIGINAL);
+    // A copy from another Rockbox version is of no use any more.
+    if !fs::read(&original).is_ok_and(|kept| sound(&kept) && same_program(&kept, &now)) {
+        checked_write(&original, &now)?;
+    }
+    // Complete and checked before it takes the old one's place, so a pulled cable can't leave half a program.
+    let fresh = rb.join("rockbox-new.ipod");
+    checked_write(&fresh, data)?;
+    Ok(fs::rename(&fresh, rb.join(PROGRAM))?)
+}
+
+fn checked_write(path: &Path, data: &[u8]) -> Result<(), Error> {
+    write_file(path, data)?;
+    if fs::read(path)? != data {
+        return told("The iPod didn't store the file correctly, so Rockbox was left as it was.");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn build(model: &[u8; 4], start: u32, fill: u8) -> Vec<u8> {
+        let body = vec![fill; 200_000];
+        let sum = body.iter().fold(start, |s, b| s + u32::from(*b));
+        [&sum.to_be_bytes()[..], model, &body].concat()
+    }
+
+    fn painted(data: &[u8], at: usize, len: usize) -> Vec<u8> {
+        let mut out = data.to_vec();
+        out[at..at + len].fill(9);
+        let start = if &data[4..8] == b"ip6g" { 71 } else { 5 };
+        let sum = out[HEADER..].iter().fold(start, |s, b| s + u32::from(*b));
+        out[..4].copy_from_slice(&sum.to_be_bytes());
+        out
+    }
+
+    #[test]
+    fn only_a_picture_may_change_and_the_original_is_kept() {
+        for (model, start) in [(b"ip6g", 71), (b"ipvd", 5)] {
+            let rb = std::env::temp_dir().join(format!("d95-startup-{start}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&rb);
+            fs::create_dir_all(&rb).unwrap();
+            assert!(read(&rb).is_err());
+            let first = build(model, start, 1);
+            fs::write(rb.join(PROGRAM), &first).unwrap();
+
+            let mut bad_sum = painted(&first, 1000, PICTURE);
+            bad_sum[0] ^= 1;
+            let shorter = &first[..first.len() - 1];
+            for bad in [&painted(&first, 1000, PICTURE + 1)[..], &bad_sum, shorter, &build(b"nano", 4, 1), b""] {
+                assert!(write(&rb, bad).is_err());
+            }
+            assert_eq!(fs::read(rb.join(PROGRAM)).unwrap(), first);
+
+            let mine = painted(&first, 1000, PICTURE);
+            write(&rb, &mine).unwrap();
+            assert_eq!(fs::read(rb.join(PROGRAM)).unwrap(), mine);
+            assert_eq!(read(&rb).unwrap().kept.unwrap().0, first);
+            write(&rb, &painted(&first, 1000, PICTURE - 4)).unwrap();
+            assert_eq!(fs::read(rb.join(ORIGINAL)).unwrap(), first);
+            write(&rb, &first).unwrap();
+            assert_eq!(fs::read(rb.join(PROGRAM)).unwrap(), first);
+            assert!(!rb.join("rockbox-new.ipod").exists());
+
+            let update = build(model, start, 2);
+            fs::write(rb.join(PROGRAM), &update).unwrap();
+            write(&rb, &painted(&update, 500, PICTURE)).unwrap();
+            assert_eq!(fs::read(rb.join(ORIGINAL)).unwrap(), update);
+        }
+    }
+}

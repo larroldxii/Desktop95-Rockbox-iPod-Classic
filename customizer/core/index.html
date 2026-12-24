@@ -9,17 +9,17 @@
   <section class="look" aria-label="Preview">
     <div class="screen"><canvas id="cv" width="320" height="240" role="img" aria-label="Preview of the iPod screen"></canvas></div>
     <div class="seg" role="group" aria-label="Screen to preview">
-      <button data-view="desk" aria-pressed="true">Desktop</button><button data-view="list" aria-pressed="false">List</button><button data-view="play" aria-pressed="false">CD Player</button>
+      <button data-view="desk" aria-pressed="true">Desktop</button><button data-view="list" aria-pressed="false">List</button><button data-view="play" aria-pressed="false">CD Player</button><button data-view="boot" aria-pressed="false">Startup</button>
     </div>
     <p id="status" role="status">Ready</p>
   </section>
   <section class="edit">
     <div class="tabs" role="tablist" aria-label="What to change">
-      <button role="tab" id="t-wall" aria-controls="p-wall" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.7" r="1.6"/><path d="m4 17 4.6-4.2 3.2 2.8 3.8-4.1 4.9 4.6"/></svg><span>Wallpaper</span></button><button role="tab" id="t-icons" aria-controls="p-icons" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg><span>Icons</span></button><button role="tab" id="t-list" aria-controls="p-list" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10"/><circle cx="5.2" cy="6.5" r="1"/><circle cx="5.2" cy="12" r="1"/><circle cx="5.2" cy="17.5" r="1"/></svg><span>Styles</span></button><button role="tab" id="t-color" aria-controls="p-color" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8s6 6.2 6 10.4a6 6 0 0 1-12 0C6 10 12 3.8 12 3.8Z"/></svg><span>Color</span></button><button role="tab" id="t-save" aria-controls="p-save" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5m-4.2-4L12 14.7l4.2-4.2M4.5 16v2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2"/></svg><span>Save</span></button>
+      <button role="tab" id="t-wall" aria-controls="p-wall" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.7" r="1.6"/><path d="m4 17 4.6-4.2 3.2 2.8 3.8-4.1 4.9 4.6"/></svg><span>Wallpaper</span></button><button role="tab" id="t-icons" aria-controls="p-icons" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg><span>Icons</span></button><button role="tab" id="t-list" aria-controls="p-list" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10"/><circle cx="5.2" cy="6.5" r="1"/><circle cx="5.2" cy="12" r="1"/><circle cx="5.2" cy="17.5" r="1"/></svg><span>Styles</span></button><button role="tab" id="t-color" aria-controls="p-color" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8s6 6.2 6 10.4a6 6 0 0 1-12 0C6 10 12 3.8 12 3.8Z"/></svg><span>Color</span></button><button role="tab" id="t-presets" aria-controls="p-presets" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v14L12 15.8 5.5 20V6A1.5 1.5 0 0 1 7 4.5Z"/></svg><span>Presets</span></button><button role="tab" id="t-save" aria-controls="p-save" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5m-4.2-4L12 14.7l4.2-4.2M4.5 16v2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2"/></svg><span>Save</span></button>
     </div>
     <div class="panel" role="tabpanel" id="p-wall" aria-labelledby="t-wall">
       <h2>Wallpaper</h2>
-      <div class="row"><button class="b go" id="pick-wall">Choose picture</button><button class="b" id="plain">Use plain color</button></div>
+      <div class="row"><button class="b go" id="pick-wall">Choose picture</button><button class="b" id="link-wall">Paste image link</button><button class="b" id="plain">Use plain color</button></div>
       <div id="photo-tools" hidden>
         <p class="hint">Drag the preview to move the picture.</p>
         <label class="s">Zoom <input type="range" id="zoom" min="100" max="400" value="100"></label>
@@ -27,8 +27,15 @@
         <p class="hint">Icon names are white, so a darker picture makes them easier to read.</p>
       </div>
       <div class="pick" id="plain-tools" role="group" aria-label="Desktop color"></div>
+      <h2 class="next">Startup screen</h2><p class="hint">The picture you see while Rockbox starts. It belongs to the iPod, so every theme shares it.</p>
+      <div id="boots" class="styles" role="group" aria-label="Startup screen"></div>
+      <div class="row"><button class="b" id="pick-boot">Choose picture</button><button class="b" id="link-boot">Paste image link</button></div>
+      <label class="s" id="boot-tools" hidden>Position <input type="range" id="boot-pos" min="0" max="100" value="50"></label>
+      <p id="boot-err" class="err" role="alert" hidden></p>
+      <div class="row wide"><button class="b" id="boot-undo">Use Rockbox logo</button><button class="b go" id="boot-save">Put on iPod</button></div>
+      <p class="hint">Updating Rockbox brings its own logo back. Then put yours on again.</p>
     </div>
-    <div class="panel" role="tabpanel" id="p-icons" aria-labelledby="t-icons" hidden><h2>Icons</h2><p class="hint">Pick a picture for any icon, and type the name you want under it.</p><ul id="icons"></ul></div>
+    <div class="panel" role="tabpanel" id="p-icons" aria-labelledby="t-icons" hidden><h2>Icons</h2><p class="hint">Use a picture or an image link for any icon, and type the name you want under it.</p><ul id="icons"></ul></div>
     <div class="panel" role="tabpanel" id="p-list" aria-labelledby="t-list" hidden><h2>List style</h2><p class="hint">How songs, albums and settings are listed on the iPod.</p><div id="lists" class="styles" role="group" aria-label="List style"></div>
       <h2 class="next">CD Player style</h2><p class="hint">The screen you see while a song plays.</p><div id="players" class="styles" role="group" aria-label="CD Player style"></div></div>
     <div class="panel" role="tabpanel" id="p-color" aria-labelledby="t-color" hidden>
@@ -37,6 +44,13 @@
       <p class="hint" id="art-note" hidden>Album covers keep their colors, because the iPod draws them itself.</p>
       <h2 class="next">Highlight</h2><p class="hint">The bar behind the selected item.</p><div id="sw" class="sw" role="group" aria-label="Highlight colors"></div>
       <div class="pick" id="hl-tools" role="group" aria-label="Highlight color"></div><p class="warn" id="hl-warn" hidden>White text will be hard to read on this color. Try a darker one.</p><p class="warn" id="hl-blend" hidden>The highlight bar is hard to tell apart from the wallpaper. Try a darker or lighter color.</p>
+    </div>
+    <div class="panel" role="tabpanel" id="p-presets" aria-labelledby="t-presets" hidden>
+      <h2>Presets</h2><p class="hint">Keep the whole design in this app and come back to it later. Your iPod doesn't change until you use the Save tab.</p>
+      <form id="pre-form" class="line" autocomplete="off"><label class="f">Name <input type="text" id="pre-name" maxlength="24" spellcheck="false" placeholder="Night Hills"></label><button class="b go" id="pre-save">Save preset</button></form>
+      <p id="pre-err" class="err" role="alert" hidden></p>
+      <p class="hint" id="pre-none">No presets yet.</p>
+      <ul id="presets" class="styles"></ul>
     </div>
     <div class="panel" role="tabpanel" id="p-save" aria-labelledby="t-save" hidden>
       <h2>iPod</h2>
@@ -55,6 +69,11 @@
   </section>
 </main>
 <dialog id="dlg" aria-labelledby="dlg-t"><h2 id="dlg-t"></h2><p id="dlg-m"></p><div class="row end" id="dlg-b"></div></dialog>
+<dialog id="link" aria-labelledby="link-t"><form id="link-form" autocomplete="off"><h2 id="link-t">Paste image link</h2>
+  <p>On a website, right-click a picture and choose Copy image address. On a phone, hold the picture first.</p>
+  <label class="f">Image link <input type="text" id="link-url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://"></label>
+  <p id="link-err" class="err" role="alert" hidden></p>
+  <div class="row end"><button type="button" class="b" id="link-no">Cancel</button><button class="b go" id="link-go">Use picture</button></div></form></dialog>
 <input type="file" id="file" accept="image/*" hidden>
 <script src="template.js"></script><script src="host.js"></script><script src="app.js"></script>
 </body></html>

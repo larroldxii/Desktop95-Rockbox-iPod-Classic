@@ -1,8 +1,11 @@
 //! Desktop95 Customizer for Windows: shows the shared editor (../core) in a window and gives it access to the iPod.
 #![windows_subsystem = "windows"]
 
+mod link;
 mod platform;
+mod presets;
 mod server;
+mod startup;
 mod store;
 #[cfg(windows)]
 mod webview2;

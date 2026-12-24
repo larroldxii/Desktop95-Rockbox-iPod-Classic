@@ -34,6 +34,8 @@ pub struct Request {
     pub over: bool,
     pub files: BTreeMap<String, Bytes>,
     pub data: Bytes,
+    pub url: String,
+    pub preset: serde_json::Value,
 }
 
 #[derive(Serialize)]
@@ -74,7 +76,7 @@ impl std::fmt::Display for Error {
     }
 }
 
-fn told<T>(s: &str) -> Result<T, Error> {
+pub fn told<T>(s: &str) -> Result<T, Error> {
     Err(Error::Told(s.into()))
 }
 
@@ -86,7 +88,7 @@ pub fn rockbox(dev: &str) -> Result<PathBuf, Error> {
     }
 }
 
-fn valid_name(s: &str) -> bool {
+pub fn valid_name(s: &str) -> bool {
     s.len() <= 41
         && s.starts_with(|c: char| c.is_ascii_alphanumeric())
         && s.chars().all(|c| c.is_ascii_alphanumeric() || " _-".contains(c))
@@ -101,7 +103,7 @@ fn is_ours(rb: &Path, theme: &str) -> bool {
 }
 
 /// File names in a folder, empty if there is no such folder.
-fn names(dir: &Path) -> io::Result<Vec<String>> {
+pub fn names(dir: &Path) -> io::Result<Vec<String>> {
     match fs::read_dir(dir) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(vec![]),
         Err(e) => Err(e),
@@ -195,7 +197,7 @@ pub fn save_theme(rb: &Path, documents: &Path, q: &Request) -> Result<(), Error>
     Ok(())
 }
 
-fn write_file(path: &Path, data: &[u8]) -> io::Result<()> {
+pub fn write_file(path: &Path, data: &[u8]) -> io::Result<()> {
     if fs::read(path).is_ok_and(|old| old == data) {
         return Ok(());
     }

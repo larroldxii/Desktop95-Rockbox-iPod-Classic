@@ -62,6 +62,13 @@ class SafStore(private val resolver: ContentResolver, private val tree: Uri) : S
         out.use { it.write(data) }
     }
 
+    // Android can't rename over a file, so the old one goes just before. The new one is complete by then.
+    override fun replace(old: String, fresh: String) {
+        if (has(old)) DocumentsContract.deleteDocument(resolver, uri("$rockbox/$old"))
+        DocumentsContract.renameDocument(resolver, uri("$rockbox/$fresh"), old.substringAfterLast('/'))
+        if (!has(old)) throw IOException("The new program file is on the iPod as $fresh. Rename it to $old in a file manager.")
+    }
+
     private fun create(path: String, mime: String) {
         val dir = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
