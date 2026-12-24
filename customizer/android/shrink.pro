@@ -1,0 +1,6 @@
+-dontobfuscate
+-dontoptimize
+-dontwarn **
+-dontnote **
+-keepattributes *Annotation*
+-keep class desktop95.customizer.** { *; }

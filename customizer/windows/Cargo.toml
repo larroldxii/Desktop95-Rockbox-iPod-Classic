@@ -1,0 +1,28 @@
+[package]
+name = "desktop95-customizer"
+version = "1.5.3"
+edition = "2021"
+description = "Desktop95 Customizer"
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny_http = "0.12"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+getrandom = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+wry = "0.53"
+tao = "0.34"
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

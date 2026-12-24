@@ -1,0 +1,40 @@
+# Desktop95 for iPod Classic
+
+A Windows 95 look for the iPod Classic running [Rockbox](https://www.rockbox.org), and two apps to customize it: one for Windows (Rust) and one for Android (Kotlin).
+
+![The customizer app](screenshots/app.png)
+
+In the apps you can change the wallpaper, icons, icon names, highlight color and a monochrome filter, and pick from six list styles and six CD Player screens. Save the result as a new theme or overwrite one, so the iPod can hold many variations.
+
+![List styles](screenshots/list-styles.png)
+![CD Player styles](screenshots/cd-player-styles.png)
+
+## Status
+
+Tested in the Rockbox 4.0 iPod simulator (target `ipod6g`, 320x240), with the editor tested in Chrome on Linux. Not yet confirmed on a real iPod, Windows PC or Android phone.
+
+## What's here
+
+- `theme/build.py`: builds the Desktop95 theme.
+- `styles/lists/lists.py`, `styles/players/players.py`: the extra list and CD Player styles.
+- `customizer/core/`: the editor (HTML and JavaScript), shared by both apps. `template.js` is generated.
+- `customizer/windows/`: the Windows app. `customizer/android/`: the Android app.
+
+## Building
+
+You need Python 3 with Pillow, ImageMagick, and a Rockbox source checkout with its font tool built (`tools/convbdf`).
+
+```sh
+python3 theme/build.py ROCKBOX
+python3 styles/lists/lists.py ROCKBOX
+python3 styles/players/players.py ROCKBOX
+python3 customizer/gen.py theme/out/.rockbox ROCKBOX styles/lists styles/players
+sh customizer/windows/build.sh /full/path/out.exe
+KOTLIN_HOME=... KEYSTORE_PASSWORD=... sh customizer/android/build.sh /full/path/key.jks /full/path/out.apk
+```
+
+- The Windows app is cross-compiled from Linux. `cargo test` in `customizer/windows` covers the saving rules.
+- Use Kotlin 1.9.25: the 2.x library doesn't work with the dex tool used here.
+- The APK signing key is not in this repository. Phones only accept an update signed with the same key, and `versionCode` has to go up each release.
+
+Fonts and other third-party parts are listed in [NOTICE.md](NOTICE.md).

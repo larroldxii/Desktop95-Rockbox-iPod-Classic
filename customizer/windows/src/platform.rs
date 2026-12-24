@@ -1,0 +1,196 @@
+//! What the app needs from the computer: a window, the connected players and the user's folders.
+
+use serde::Serialize;
+
+#[derive(Serialize)]
+pub struct Device {
+    pub id: String,
+    pub label: String,
+}
+
+#[derive(Clone, Copy)]
+pub enum Folder {
+    Documents,
+    Downloads,
+}
+
+pub use imp::*;
+
+#[cfg(windows)]
+mod imp {
+    use super::{Device, Folder};
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::{env, io, ptr};
+    use windows_sys::Win32::Foundation::SYSTEMTIME;
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS};
+    use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+    use windows_sys::Win32::UI::Shell::{FOLDERID_Documents, FOLDERID_Downloads, SHGetKnownFolderPath};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+
+    const DRIVE_REMOVABLE: u32 = 2;
+    const DRIVE_FIXED: u32 = 3;
+
+    pub fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain([0]).collect()
+    }
+
+    fn from_wide(s: &[u16]) -> String {
+        String::from_utf16_lossy(&s[..s.iter().position(|c| *c == 0).unwrap_or(s.len())])
+    }
+
+    /// Returns false if this PC can't show the window. Otherwise returns only once the window is closed.
+    pub fn show_window(url: &str) -> bool {
+        use tao::event::{Event, WindowEvent};
+        use tao::event_loop::{ControlFlow, EventLoopBuilder};
+        use tao::platform::run_return::EventLoopExtRunReturn;
+        use tao::platform::windows::IconExtWindows;
+        use tao::window::{Icon, WindowBuilder};
+
+        if !crate::webview2::prepare() || wry::webview_version().is_err() {
+            return false;
+        }
+        let mut events = EventLoopBuilder::new().build();
+        let window = WindowBuilder::new()
+            .with_title("Desktop95 Customizer")
+            .with_inner_size(tao::dpi::LogicalSize::new(1104.0, 720.0))
+            .with_min_inner_size(tao::dpi::LogicalSize::new(420.0, 520.0))
+            .with_window_icon(Icon::from_resource(1, None).ok())
+            .build(&events);
+        let Ok(window) = window else { return false };
+        let mut context = wry::WebContext::new(Some(data_folder()));
+        let home = url.split('?').next().unwrap_or(url).to_owned();
+        let view = wry::WebViewBuilder::new_with_web_context(&mut context)
+            .with_url(url)
+            .with_navigation_handler(move |to| to.starts_with(&home))
+            .build(&window);
+        let Ok(_view) = view else { return false };
+        events.run_return(|event, _, flow| {
+            *flow = ControlFlow::Wait;
+            if let Event::WindowEvent { event: WindowEvent::CloseRequested, .. } = event {
+                *flow = ControlFlow::Exit;
+            }
+        });
+        true
+    }
+
+    pub fn data_folder() -> PathBuf {
+        env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(env::temp_dir).join("Desktop95 Customizer")
+    }
+
+    pub fn open_browser(url: &str) -> io::Result<()> {
+        for v in ["ProgramFiles(x86)", "ProgramFiles"] {
+            let edge = Path::new(&env::var_os(v).unwrap_or_default()).join(r"Microsoft\Edge\Application\msedge.exe");
+            if edge.is_file() {
+                return Command::new(edge).arg(format!("--app={url}")).arg("--window-size=1120,760").spawn().map(drop);
+            }
+        }
+        Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn().map(drop)
+    }
+
+    pub fn show_error(s: &str) {
+        // SAFETY: both strings end in 0 and outlive the call.
+        unsafe { MessageBoxW(ptr::null_mut(), wide(s).as_ptr(), wide("Desktop95 Customizer").as_ptr(), MB_ICONERROR) };
+    }
+
+    /// Drives with Rockbox on them.
+    pub fn find_devices() -> Vec<Device> {
+        // SAFETY: no pointers. Stops "insert a disk" pop-ups for empty card readers.
+        let drives = unsafe {
+            SetErrorMode(SEM_FAILCRITICALERRORS);
+            GetLogicalDrives()
+        };
+        (2..26u8)
+            .filter(|i| drives >> i & 1 == 1)
+            .filter_map(|i| {
+                let letter = (b'A' + i) as char;
+                let root = format!("{letter}:\\");
+                let path = wide(&root);
+                // SAFETY: the path ends in 0.
+                let kind = unsafe { GetDriveTypeW(path.as_ptr()) };
+                if ![DRIVE_REMOVABLE, DRIVE_FIXED].contains(&kind) || !Path::new(&root).join(".rockbox").is_dir() {
+                    return None;
+                }
+                let mut name = [0u16; 64];
+                // SAFETY: the path ends in 0, the buffer is passed with its length, and the rest may be null.
+                let ok = unsafe {
+                    GetVolumeInformationW(path.as_ptr(), name.as_mut_ptr(), name.len() as u32, ptr::null_mut(), ptr::null_mut(), ptr::null_mut(), ptr::null_mut(), 0)
+                };
+                let name = if ok != 0 { from_wide(&name) } else { String::new() };
+                let name = if name.is_empty() { "Rockbox player" } else { &name };
+                Some(Device { label: format!("{name} ({letter}:)"), id: root })
+            })
+            .collect()
+    }
+
+    pub fn user_folder(folder: Folder) -> PathBuf {
+        let (id, name) = match folder {
+            Folder::Documents => (FOLDERID_Documents, "Documents"),
+            Folder::Downloads => (FOLDERID_Downloads, "Downloads"),
+        };
+        let mut p: *mut u16 = ptr::null_mut();
+        // SAFETY: on success Windows returns a string ending in 0. It is copied, then freed as documented.
+        unsafe {
+            let ok = SHGetKnownFolderPath(&id, 0, ptr::null_mut(), &mut p) == 0 && !p.is_null();
+            let found = ok.then(|| {
+                let len = (0..).take_while(|i| *p.add(*i) != 0).count();
+                PathBuf::from(<std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(std::slice::from_raw_parts(p, len)))
+            });
+            CoTaskMemFree(p as _);
+            found
+        }
+        .unwrap_or_else(|| PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default()).join(name))
+    }
+
+    /// Local time for file names, such as "2026-12-24 143500".
+    pub fn timestamp() -> String {
+        // SAFETY: SYSTEMTIME is plain numbers, and the call fills it in.
+        let t = unsafe {
+            let mut t: SYSTEMTIME = std::mem::zeroed();
+            GetLocalTime(&mut t);
+            t
+        };
+        format!("{:04}-{:02}-{:02} {:02}{:02}{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+    }
+}
+
+/// Stand-ins so the editor and the file handling can be tested away from Windows.
+/// D95_IPOD is a folder that plays the iPod, D95_HOME one that holds Documents and Downloads.
+#[cfg(not(windows))]
+mod imp {
+    use super::{Device, Folder};
+    use std::path::{Path, PathBuf};
+    use std::{env, io};
+
+    pub fn show_window(_: &str) -> bool {
+        false
+    }
+
+    pub fn open_browser(_: &str) -> io::Result<()> {
+        Err(io::Error::other("start with --serve"))
+    }
+
+    pub fn show_error(s: &str) {
+        eprintln!("{s}");
+    }
+
+    pub fn find_devices() -> Vec<Device> {
+        let there = env::var("D95_IPOD").ok().filter(|d| Path::new(d).join(".rockbox").is_dir());
+        there.into_iter().map(|id| Device { id, label: "Test iPod".into() }).collect()
+    }
+
+    pub fn user_folder(folder: Folder) -> PathBuf {
+        let name = match folder {
+            Folder::Documents => "Documents",
+            Folder::Downloads => "Downloads",
+        };
+        PathBuf::from(env::var_os("D95_HOME").unwrap_or_default()).join(name)
+    }
+
+    pub fn timestamp() -> String {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        t.as_secs().to_string()
+    }
+}

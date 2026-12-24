@@ -1,0 +1,12 @@
+target/
+out/
+__pycache__/
+lists.json
+players.json
+*.jks
+*.keystore
+*.apk
+*.exe
+theme/*.zip
+tmp.p?m
+tmp.pil
