@@ -16,7 +16,7 @@ const Host=(()=>{
     const j=await r.json();if(!r.ok)throw Error(j.error);return j};
   setInterval(()=>fetch("/api/ping",{method:"POST",headers:{"X-Token":token},body:"{}"}).catch(()=>{}),5000);
   return{auto:true,findLabel:"Look again",none:"No iPod with Rockbox found. Connect it, wait until it shows up in File Explorer, then press Look again.",
-    backups:"Documents\\Desktop95 Customizer\\Backups",eject:"Eject the iPod in Windows before you unplug it.",
+    backups:"Documents\\Desktop95\\Backups",eject:"Eject the iPod in Windows before you unplug it.",
     find:()=>call("find"),themes:d=>call("themes",{dev:d}),read:(d,t)=>call("read",{dev:d,theme:t}),
     save:(d,t,over,files)=>call("save",{dev:d,theme:t,over,files}),zip:(name,data)=>call("zip",{name,data}),...more(call)}
 })();

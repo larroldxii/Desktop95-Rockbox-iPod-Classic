@@ -358,8 +358,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "desktop95-customizer"
-version = "1.6.0"
+name = "desktop95"
+version = "1.6.1"
 dependencies = [
  "base64 0.22.1",
  "embed-resource",

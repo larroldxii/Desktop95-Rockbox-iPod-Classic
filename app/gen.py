@@ -1,4 +1,4 @@
-"""Turns the Desktop95 theme build into the template the customizer edits. usage: gen.py <theme out/.rockbox> <rockbox source> <lists folder> <players folder> <startup folder>"""
+"""Turns the Desktop95 theme build into the template the app edits. usage: gen.py <theme out/.rockbox> <rockbox source> <lists folder> <players folder> <startup folder>"""
 import sys,os,re,json,base64
 rb,src,lists,players,startup=sys.argv[1:6]; NAME="Desktop95"
 rd=lambda p:open(os.path.join(rb,p),encoding="utf-8").read()

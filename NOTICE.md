@@ -4,16 +4,16 @@ The [MIT license](LICENSE) covers this project's own code, including the artwork
 
 - Adobe Helvetica bitmap fonts: the notices below.
 - Terminus fonts: [SIL Open Font License 1.1](licenses/Terminus-OFL.txt).
-- `customizer/windows/webview2/WebView2Loader.dll`, also inside the Windows app: [Microsoft's license](licenses/WebView2Loader.txt).
+- `app/windows/webview2/WebView2Loader.dll`, also inside the Windows app: [Microsoft's license](licenses/WebView2Loader.txt).
 - The Windows setup file is made with [NSIS](https://nsis.sourceforge.io), and contains its installer code under the zlib/libpng license.
 - Kotlin standard library, inside the Android app: [Apache License 2.0](licenses/Kotlin-Apache-2.0.txt).
-- Rust packages inside the Windows app: listed in `customizer/windows/Cargo.lock`, each under its own license.
+- Rust packages inside the Windows app: listed in `app/windows/Cargo.lock`, each under its own license.
 
 Rockbox itself is not included. This project is not affiliated with Apple, Microsoft or Rockbox.
 
 ## Fonts
 
-The theme's bitmap fonts come from the Rockbox source (github.com/Rockbox/rockbox, `fonts/`). They are packed into `customizer/core/template.js`, the built theme and the apps. Notices from the font files:
+The theme's bitmap fonts come from the Rockbox source (github.com/Rockbox/rockbox, `fonts/`). They are packed into `app/core/template.js`, the built theme and the apps. Notices from the font files:
 
 ### 15-Adobe-Helvetica
 

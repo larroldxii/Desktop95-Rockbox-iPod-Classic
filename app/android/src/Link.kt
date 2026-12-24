@@ -27,7 +27,7 @@ object Link {
             web.instanceFollowRedirects = false
             web.connectTimeout = 15000
             web.readTimeout = 15000
-            web.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; Desktop95-Customizer)")
+            web.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; Desktop95)")
             web.setRequestProperty("Accept", "image/*,*/*;q=0.5")
             val code = web.responseCode
             val next = web.getHeaderField("Location")

@@ -1,8 +1,8 @@
 [package]
-name = "desktop95-customizer"
-version = "1.6.0"
+name = "desktop95"
+version = "1.6.1"
 edition = "2021"
-description = "Desktop95 Customizer"
+description = "Desktop95"
 
 [dependencies]
 base64 = "0.22"

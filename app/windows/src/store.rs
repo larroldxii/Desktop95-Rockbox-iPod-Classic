@@ -8,6 +8,11 @@ use std::fs;
 use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
 
+/// The app's own folder in Documents.
+pub const FOLDER: &str = "Desktop95";
+/// What it was called up to version 1.6.0.
+const OLD_FOLDER: &str = "Desktop95 Customizer";
+
 /// Bytes that travel as base64 text in JSON.
 #[derive(Default)]
 pub struct Bytes(pub Vec<u8>);
@@ -219,9 +224,25 @@ fn backup(rb: &Path, documents: &Path, theme: &str) -> Result<(), Box<dyn std::e
         zip.write_all(&fs::read(rb.join(&f))?)?;
     }
     let data = zip.finish()?.into_inner();
-    let folder = documents.join("Desktop95 Customizer").join("Backups");
+    let folder = documents.join(FOLDER).join("Backups");
     write_file(&free_name(&folder, &format!("{theme} {}", platform::timestamp())), &data)?;
     Ok(())
+}
+
+/// Moves presets and backups over from the folder older versions used. Nothing is replaced, and what can't be moved stays.
+pub fn adopt_old_folder(documents: &Path) {
+    let (old, new) = (documents.join(OLD_FOLDER), documents.join(FOLDER));
+    for part in ["Presets", "Backups"] {
+        let (from, to) = (old.join(part), new.join(part));
+        let files = names(&from).unwrap_or_default();
+        if !files.is_empty() && fs::create_dir_all(&to).is_ok() {
+            for name in files.iter().filter(|n| to.join(n).symlink_metadata().is_err()) {
+                let _ = fs::rename(from.join(name), to.join(name));
+            }
+        }
+        let _ = fs::remove_dir(&from); // only goes if it is empty
+    }
+    let _ = fs::remove_dir(&old);
 }
 
 /// folder/base.zip, or "base (2).zip" and so on if that is taken.
@@ -290,12 +311,31 @@ mod tests {
         assert!(save_theme(&rb, &docs, &request("other", true, &["themes/other.cfg"])).is_err());
         save_theme(&rb, &docs, &request("Old", true, &["themes/Old.cfg"])).unwrap();
         assert_eq!(fs::read(rb.join("themes/Old.cfg")).unwrap(), b"new");
-        let dir = docs.join("Desktop95 Customizer/Backups");
+        let dir = docs.join("Desktop95/Backups");
         let kept = names(&dir).unwrap();
         assert_eq!(kept.len(), 1);
         let mut zip = zip::ZipArchive::new(fs::File::open(dir.join(&kept[0])).unwrap()).unwrap();
         assert_eq!(zip.len(), 5);
         assert_eq!(io::read_to_string(zip.by_name(".rockbox/themes/Old.cfg").unwrap()).unwrap(), "old");
+    }
+
+    #[test]
+    fn presets_and_backups_of_older_versions_move_over() {
+        let (_, docs) = setup("adopt");
+        adopt_old_folder(&docs);
+        assert!(!docs.join(FOLDER).exists());
+        let (old, new) = (docs.join(OLD_FOLDER), docs.join(FOLDER));
+        for (f, text) in [("Presets/A.json", "a"), ("Presets/B.json", "old b"), ("Backups/x.zip", "x")] {
+            write_file(&old.join(f), text.as_bytes()).unwrap();
+        }
+        write_file(&new.join("Presets/B.json"), b"new b").unwrap();
+        adopt_old_folder(&docs);
+        let read = |p: PathBuf| fs::read_to_string(p).unwrap();
+        assert_eq!(read(new.join("Presets/A.json")), "a");
+        assert_eq!(read(new.join("Presets/B.json")), "new b");
+        assert_eq!(read(old.join("Presets/B.json")), "old b");
+        assert_eq!(read(new.join("Backups/x.zip")), "x");
+        assert!(!old.join("Backups").exists());
     }
 
     #[test]

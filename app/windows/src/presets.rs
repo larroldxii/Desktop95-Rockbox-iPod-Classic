@@ -1,7 +1,7 @@
-//! Designs kept in the app: one file each in Documents\\Desktop95 Customizer\\Presets.
+//! Designs kept in the app: one file each in Documents\\Desktop95\\Presets.
 
 use crate::platform;
-use crate::store::{names, told, valid_name, write_file, Error};
+use crate::store::{names, told, valid_name, write_file, Error, FOLDER};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
@@ -15,7 +15,7 @@ pub struct Preset {
 }
 
 pub fn folder() -> PathBuf {
-    platform::user_folder(platform::Folder::Documents).join("Desktop95 Customizer").join("Presets")
+    platform::user_folder(platform::Folder::Documents).join(FOLDER).join("Presets")
 }
 
 fn file(dir: &Path, name: &str) -> Result<PathBuf, Error> {

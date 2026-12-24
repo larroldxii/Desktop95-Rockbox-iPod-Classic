@@ -225,7 +225,7 @@ class MainActivity : Activity() {
         val row = ContentValues().apply {
             put("_display_name", name)
             put("mime_type", "application/zip")
-            put("relative_path", "Download/Desktop95 Customizer")
+            put("relative_path", "Download/Desktop95")
         }
         val uri = contentResolver.insert(Uri.parse("content://media/external/downloads"), row) ?: throw IOException("Downloads isn't available")
         val out = contentResolver.openOutputStream(uri) ?: throw IOException("Downloads can't be written to")

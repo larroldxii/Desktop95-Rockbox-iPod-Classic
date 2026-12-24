@@ -54,7 +54,7 @@ mod imp {
         }
         let mut events = EventLoopBuilder::new().build();
         let window = WindowBuilder::new()
-            .with_title("Desktop95 Customizer")
+            .with_title("Desktop95")
             .with_inner_size(tao::dpi::LogicalSize::new(1104.0, 720.0))
             .with_min_inner_size(tao::dpi::LogicalSize::new(420.0, 520.0))
             .with_window_icon(Icon::from_resource(1, None).ok())
@@ -77,7 +77,7 @@ mod imp {
     }
 
     pub fn data_folder() -> PathBuf {
-        env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(env::temp_dir).join("Desktop95 Customizer")
+        env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(env::temp_dir).join("Desktop95")
     }
 
     pub fn open_browser(url: &str) -> io::Result<()> {
@@ -92,7 +92,7 @@ mod imp {
 
     pub fn show_error(s: &str) {
         // SAFETY: both strings end in 0 and outlive the call.
-        unsafe { MessageBoxW(ptr::null_mut(), wide(s).as_ptr(), wide("Desktop95 Customizer").as_ptr(), MB_ICONERROR) };
+        unsafe { MessageBoxW(ptr::null_mut(), wide(s).as_ptr(), wide("Desktop95").as_ptr(), MB_ICONERROR) };
     }
 
     /// Drives with Rockbox on them.

@@ -15,7 +15,7 @@ pub fn fetch(url: &str) -> Result<Vec<u8>, Error> {
     let agent = ureq::Agent::config_builder()
         .tls_config(tls)
         .timeout_global(Some(Duration::from_secs(30)))
-        .user_agent("Mozilla/5.0 (compatible; Desktop95-Customizer)")
+        .user_agent("Mozilla/5.0 (compatible; Desktop95)")
         .build()
         .new_agent();
     let answer = agent.get(url).header("Accept", "image/*,*/*;q=0.5").call();

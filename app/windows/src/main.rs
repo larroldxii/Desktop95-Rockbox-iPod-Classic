@@ -1,4 +1,4 @@
-//! Desktop95 Customizer for Windows: shows the shared editor (../core) in a window and gives it access to the iPod.
+//! Desktop95 for Windows: shows the shared editor (../core) in a window and gives it access to the iPod.
 #![windows_subsystem = "windows"]
 
 mod link;
@@ -13,6 +13,7 @@ mod webview2;
 use std::time::Duration;
 
 fn main() {
+    store::adopt_old_folder(&platform::user_folder(platform::Folder::Documents));
     let app = match server::start() {
         Ok(app) => app,
         Err(e) => return platform::show_error(&format!("The app could not start: {e}")),

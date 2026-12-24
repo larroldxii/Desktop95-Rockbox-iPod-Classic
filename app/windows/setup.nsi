@@ -1,4 +1,4 @@
-; Setup file for the Windows app. usage: makensis -DAPP=<the built .exe> -DOUT=<setup.exe> -DVERSION=1.5.3 setup.nsi   (full paths)
+; Setup file for the Windows app. usage: makensis -DAPP=<the built .exe> -DOUT=<setup.exe> -DVERSION=1.6.1 setup.nsi   (full paths)
 ; Installs for the current user only, so Windows doesn't ask for an administrator.
 Unicode true
 Target amd64-unicode
@@ -7,13 +7,16 @@ SetCompressor /SOLID lzma
 !include LogicLib.nsh
 !include FileFunc.nsh
 
-!define NAME "Desktop95 Customizer"
-!define EXE "Desktop95 Customizer.exe"
-!define REMOVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\Desktop95Customizer"
+!define NAME "Desktop95"
+!define EXE "Desktop95.exe"
+!define REMOVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\Desktop95"
+; Up to version 1.6.0 the app had a longer name.
+!define OLDNAME "Desktop95 Customizer"
+!define OLDREMOVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\Desktop95Customizer"
 
 Name "${NAME}"
 OutFile "${OUT}"
-InstallDir "$LOCALAPPDATA\Programs\Desktop95 Customizer"
+InstallDir "$LOCALAPPDATA\Programs\Desktop95"
 InstallDirRegKey HKCU "${REMOVE}" "InstallLocation"
 RequestExecutionLevel user
 BrandingText "${NAME} ${VERSION}"
@@ -42,6 +45,19 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 
 Section "${NAME}"
   SectionIn RO
+  ; Take away an older version under its old name. Its uninstaller leaves presets and backups alone.
+  ReadRegStr $3 HKCU "${OLDREMOVE}" "InstallLocation"
+  ${If} $3 != ""
+  ${AndIf} ${FileExists} "$3\Uninstall.exe"
+    old:
+    ExecWait '"$3\Uninstall.exe" /S _?=$3'
+    ${If} ${FileExists} "$3\${OLDNAME}.exe"
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${NAME} is open. Close it, then choose Retry." /SD IDCANCEL IDRETRY old
+      Abort "Setup was canceled because the app is open."
+    ${EndIf}
+    Delete "$3\Uninstall.exe"
+    RMDir "$3"
+  ${EndIf}
   SetOutPath "$INSTDIR"
   ; An app that is still open can't be replaced.
   retry:
@@ -85,6 +101,6 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   ; The app's own browser cache.
-  RMDir /r "$LOCALAPPDATA\Desktop95 Customizer"
+  RMDir /r "$LOCALAPPDATA\Desktop95"
   DeleteRegKey HKCU "${REMOVE}"
 SectionEnd
