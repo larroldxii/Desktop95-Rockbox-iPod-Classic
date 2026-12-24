@@ -10,3 +10,4 @@ players.json
 theme/*.zip
 tmp.p?m
 tmp.pil
+!downloads/*

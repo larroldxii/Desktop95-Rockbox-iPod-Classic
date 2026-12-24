@@ -9,6 +9,14 @@ In the apps you can change the wallpaper, icons, icon names, highlight color and
 ![List styles](screenshots/list-styles.png)
 ![CD Player styles](screenshots/cd-player-styles.png)
 
+## Download
+
+- [Windows app](downloads/Desktop95-Customizer-1.5.3.exe) (1.5.3)
+- [Android app](downloads/Desktop95-Customizer-1.5.3.apk) (1.5.3)
+- [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
+
+The iPod needs Rockbox installed first. The apps come from an unknown publisher as far as Windows and Android can tell, so both may warn before running them.
+
 ## Status
 
 Tested in the Rockbox 4.0 iPod simulator (target `ipod6g`, 320x240), with the editor tested in Chrome on Linux. Not yet confirmed on a real iPod, Windows PC or Android phone.
