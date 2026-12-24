@@ -11,6 +11,8 @@ In the apps you can change the wallpaper, icons, icon names, highlight color and
 
 ## Download
 
+Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
+
 - [Windows setup](downloads/Desktop95-Customizer-1.5.3-Setup.exe) (1.5.3): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
 - [Windows app without setup](downloads/Desktop95-Customizer-1.5.3.exe) (1.5.3): just run it.
 - [Android app](downloads/Desktop95-Customizer-1.5.3.apk) (1.5.3)
