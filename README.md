@@ -11,7 +11,8 @@ In the apps you can change the wallpaper, icons, icon names, highlight color and
 
 ## Download
 
-- [Windows app](downloads/Desktop95-Customizer-1.5.3.exe) (1.5.3)
+- [Windows setup](downloads/Desktop95-Customizer-1.5.3-Setup.exe) (1.5.3): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-Customizer-1.5.3.exe) (1.5.3): just run it.
 - [Android app](downloads/Desktop95-Customizer-1.5.3.apk) (1.5.3)
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 
@@ -37,7 +38,7 @@ python3 theme/build.py ROCKBOX
 python3 styles/lists/lists.py ROCKBOX
 python3 styles/players/players.py ROCKBOX
 python3 customizer/gen.py theme/out/.rockbox ROCKBOX styles/lists styles/players
-sh customizer/windows/build.sh /full/path/out.exe
+sh customizer/windows/build.sh /full/path/out.exe /full/path/setup.exe
 KOTLIN_HOME=... KEYSTORE_PASSWORD=... sh customizer/android/build.sh /full/path/key.jks /full/path/out.apk
 ```
 
