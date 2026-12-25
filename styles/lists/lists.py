@@ -4,7 +4,7 @@ from PIL import Image,ImageDraw,ImageFont,BdfFontFile
 SRC=sys.argv[1]; H=os.path.dirname(os.path.abspath(__file__)); THEME=os.path.join(H,"../../theme"); BASE=os.path.join(THEME,"out/.rockbox"); OUT=os.path.join(H,"out")
 shutil.rmtree(OUT,ignore_errors=True); shutil.copytree(BASE,OUT)
 code=open(os.path.join(THEME,"build.py")).read()
-ns={}; exec(code[code.index("TEAL="):code.index("# fonts:")],ns); exec(code[code.index("def raised"):code.index("# ---- icons, 32x32")],ns)
+ns={}; exec(code[code.index("TEAL="):code.index("# fonts:")],ns); exec(code[code.index("SCREEN="):code.index("sbs=f")].replace("hl=HL","hl='000080'"),ns); exec(code[code.index("def raised"):code.index("# ---- icons, 32x32")],ns)
 LUT,raised,sunken=ns["LUT"],ns["raised"],ns["sunken"]; G,WH,DK,BK,NAVY,LG,KEY=[ns[k] for k in("G","WH","DK","BK","NAVY","LG","KEY")]
 FD=os.path.join(OUT,"fonts")
 def font(n):
