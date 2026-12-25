@@ -1,16 +1,16 @@
 """CD Player variations for Desktop95. usage: players.py <rockbox source>  (run after theme/build.py). Each becomes a theme of its own in out/"""
 import os,shutil,subprocess,sys,re,json
 from PIL import Image,ImageDraw,ImageFont,BdfFontFile
-SRC=sys.argv[1]; H=os.path.dirname(os.path.abspath(__file__)); ROLES="-roles" if os.environ.get("D95_ROLES") else ""; THEME=os.path.join(H,"../../theme"); BASE=os.path.join(THEME,"out"+ROLES,".rockbox"); OUT=os.path.join(H,"out"+ROLES)
+SRC=sys.argv[1]; H=os.path.dirname(os.path.abspath(__file__)); LOOK=os.environ.get("D95_LOOK","95"); ROLES=("-roles" if os.environ.get("D95_ROLES") else "")+("" if LOOK=="95" else "-"+LOOK); THEME=os.path.join(H,"../../theme"); BASE=os.path.join(THEME,"out"+ROLES,".rockbox"); OUT=os.path.join(H,"out"+ROLES)
 shutil.rmtree(OUT,ignore_errors=True); shutil.copytree(BASE,OUT)
 code=open(os.path.join(THEME,"build.py")).read()
 ns={"os":os,"Image":Image,"ImageDraw":ImageDraw}; exec(code[code.index("TEAL="):code.index("# fonts:")],ns); exec(code[code.index("def raised"):code.index("# (icon, label")],ns)
-level,raised,sunken,thin,cd,ic=[ns[k] for k in("level","raised","sunken","thin","cd","ic")]; G,WH,DK,BK,NAVY,LG,KEY=[ns[k] for k in("G","WH","DK","BK","NAVY","LG","KEY")]
+level,raised,sunken,thin,cd,ic,caption,captitle,capbuttons,OLD=[ns[k] for k in("level","raised","sunken","thin","cd","ic","caption","captitle","capbuttons","OLD")]; G,WH,DK,BK,NAVY,LG,KEY=[ns[k] for k in("G","WH","DK","BK","NAVY","LG","KEY")]
 FD=os.path.join(OUT,"fonts")
 def font(n):
     b=os.path.join(SRC,"fonts",n+".bdf"); subprocess.run([os.path.join(SRC,"tools/convbdf"),"-f","-o",os.path.join(FD,n+".fnt"),b],check=True,stdout=subprocess.DEVNULL)
-    with open(b,"rb") as f: BdfFontFile.BdfFontFile(f).save(os.path.join(H,"tmp"))
-    return ImageFont.load(os.path.join(H,"tmp.pil"))
+    with open(b,"rb") as f: BdfFontFile.BdfFontFile(f).save(os.path.join(H,"tmp"+ROLES))
+    return ImageFont.load(os.path.join(H,"tmp"+ROLES+".pil"))
 F=font("15-Adobe-Helvetica"); FB=font("14-Adobe-Helvetica-Bold"); T16=font("16-Terminus")
 for f in("16-Adobe-Helvetica-Bold","27-Adobe-Helvetica-Bold","16-Terminus-Bold"): font(f)
 hx=ns["hx"]; FACE,LIGHT,HI,SHADE,INK,PAPER,DIM,ACC,TIME=[ns[k] for k in("FACE","LIGHT","HI","SHADE","INK","PAPER","DIM","ACC","TIME")]; INKH=hx(INK)
@@ -94,6 +94,7 @@ class Skin:
         c=open(os.path.join(BASE,"themes/Desktop95.cfg")).read().replace("Desktop95.",s.name+"."); open(os.path.join(OUT,"themes",s.name+".cfg"),"w").write(c)
 def new(): im=Image.new("RGB",(320,240),KEY); return im,ImageDraw.Draw(im)
 def buttons(d,x,y):
+    if capbuttons(d,x+50,y-2): return
     for i,k in enumerate("_ox"):
         bx=x+i*16+(2 if k=="x" else 0); raised(d,bx,y,bx+15,y+13)
         if k=="_": d.rectangle((bx+4,y+9,bx+9,y+10),fill=INK)
@@ -102,8 +103,9 @@ def buttons(d,x,y):
             for j in(0,1): d.line((bx+4+j,y+3,bx+10+j,y+9),fill=INK); d.line((bx+4+j,y+9,bx+10+j,y+3),fill=INK)
 def window(x0,y0,x1,y1,title):
     im,d=new(); raised(d,x0,y0,x1,y1)
-    for x in range(x0+3,x1-2): t=(x-x0-3)/(x1-x0-6); d.line((x,y0+3,x,y0+20),fill=ns['bar'](t))
-    cd(d,x0+6,y0+5,7); d.text((x0+25,y0+4),title,font=FB,fill=WH); buttons(d,x1-53,y0+5); return im,d
+    caption(d,x0+3,y0+3,x1-3,y0+20)
+    if not OLD: cd(d,x0+6,y0+5,7)
+    captitle(d,x0+25,y0+4,title,FB,x0+3,x1-3); buttons(d,x1-53,y0+5); return im,d
 def tool(d,x,y,w=24,h=22): raised(d,x,y,x+w-1,y+h-1)
 GREY=hx(FACE); BLUE=(0,0,192)
 # Album: a medium cover with the song beside it
@@ -176,5 +178,5 @@ line(14,163,"* %?mp<Nothing is playing.|Press Play to pause it.|Press Play to re
 line(14,179,"* Press Menu. No music will be lost.")
 sunken(d,14,200,305,214,PAPER); s.bar_(17,203,286,9,NAVY,PAPER,9)
 s.text(14,219,292,16,3,"%pc / %pt   %?mv(2)<Volume %pv dB|Song %pp of %pe>%ar%bl%%",None,W); s.done()
-for x in("tmp.pil","tmp.pbm"): os.remove(os.path.join(H,x))
+for x in(".pil",".pbm"): os.remove(os.path.join(H,"tmp"+ROLES+x))
 json.dump(META,open(os.path.join(H,"players"+ROLES+".json"),"w"),indent=1)

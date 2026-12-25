@@ -1,16 +1,16 @@
 """List view variations for Desktop95. usage: lists.py <rockbox source>  (run after theme/build.py). Each becomes a theme of its own in out/"""
 import os,shutil,subprocess,sys,re
 from PIL import Image,ImageDraw,ImageFont,BdfFontFile
-SRC=sys.argv[1]; H=os.path.dirname(os.path.abspath(__file__)); ROLES="-roles" if os.environ.get("D95_ROLES") else ""; THEME=os.path.join(H,"../../theme"); BASE=os.path.join(THEME,"out"+ROLES,".rockbox"); OUT=os.path.join(H,"out"+ROLES)
+SRC=sys.argv[1]; H=os.path.dirname(os.path.abspath(__file__)); LOOK=os.environ.get("D95_LOOK","95"); ROLES=("-roles" if os.environ.get("D95_ROLES") else "")+("" if LOOK=="95" else "-"+LOOK); THEME=os.path.join(H,"../../theme"); BASE=os.path.join(THEME,"out"+ROLES,".rockbox"); OUT=os.path.join(H,"out"+ROLES)
 shutil.rmtree(OUT,ignore_errors=True); shutil.copytree(BASE,OUT)
 code=open(os.path.join(THEME,"build.py")).read()
 ns={"os":os}; exec(code[code.index("TEAL="):code.index("# fonts:")],ns); exec(code[code.index("SCREEN="):code.index("sbs=f")].replace("hl=HL","hl='000080'"),ns); exec(code[code.index("def raised"):code.index("# ---- icons, 32x32")],ns)
-level,raised,sunken,bar,banner=[ns[k] for k in("level","raised","sunken","bar","banner")]; hx=ns["hx"]; FACE,LIGHT,HI,SHADE,INK,PAPER,T1=[ns[k] for k in("FACE","LIGHT","HI","SHADE","INK","PAPER","T1")]; G,WH,DK,BK,NAVY,LG,KEY=[ns[k] for k in("G","WH","DK","BK","NAVY","LG","KEY")]
+level,raised,sunken,bar,banner,caption,captitle,capbuttons,OLD=[ns[k] for k in("level","raised","sunken","bar","banner","caption","captitle","capbuttons","OLD")]; hx=ns["hx"]; FACE,LIGHT,HI,SHADE,INK,PAPER,T1=[ns[k] for k in("FACE","LIGHT","HI","SHADE","INK","PAPER","T1")]; G,WH,DK,BK,NAVY,LG,KEY=[ns[k] for k in("G","WH","DK","BK","NAVY","LG","KEY")]
 FD=os.path.join(OUT,"fonts")
 def font(n):
     b=os.path.join(SRC,"fonts",n+".bdf"); subprocess.run([os.path.join(SRC,"tools/convbdf"),"-f","-o",os.path.join(FD,n+".fnt"),b],check=True,stdout=subprocess.DEVNULL)
-    with open(b,"rb") as f: BdfFontFile.BdfFontFile(f).save(os.path.join(H,"tmp"))
-    return ImageFont.load(os.path.join(H,"tmp.pil"))
+    with open(b,"rb") as f: BdfFontFile.BdfFontFile(f).save(os.path.join(H,"tmp"+ROLES))
+    return ImageFont.load(os.path.join(H,"tmp"+ROLES+".pil"))
 FB=font("14-Adobe-Helvetica-Bold"); font("16-Adobe-Helvetica-Bold"); font("18-Adobe-Helvetica"); font("16-Terminus"); BIG=font("18-Adobe-Helvetica-Bold")
 # ---- 16x16 icons for rows
 def small(k,light=False):
@@ -39,7 +39,7 @@ def grad(d,x0,y0,x1,y1):
 def theme(name,label,frame,holes,area,row,title,paper,fonts=(),extra="",more=None):
     """frame: full-screen picture (pink = see through). area: x,y,w,h of the list. paper: colour behind rows, None = wallpaper"""
     rowvps=rows(area[2],**row); small_icons=row.get("icon",True); fontlines="".join(f"%Fl({n},{f}.fnt)\n" for n,f in fonts); face={2:"15-Adobe-Helvetica",**dict(fonts)}
-    tx,ty,tw_,th_=title["at"]; tb=title.get("bg"); titlevp=f"%Vl(t,{tx},{ty},{tw_},{th_},{title['f']})"+(f"\n{on(tb,title['fg'])}" if tb else f"%Vf({title['fg']})\n")+f"%s{title.get('pre','')}%?Lt<%Lt|{'  ' if not paper else ''}{ns['SCREEN']}>{title.get('post','').replace('>','%>')}\n"
+    tx,ty,tw_,th_=title["at"]; tb=title.get("bg"); titlevp=f"%Vl(t,{tx},{ty},{tw_},{th_},{title['f']})"+(f"\n{on(tb,title['fg'])}" if tb else f"%Vf({title['fg']})\n")+f"%s{'%ac' if title.get('mid') else ''}{title.get('pre','')}%?Lt<%Lt|{'  ' if not paper else ''}{ns['SCREEN']}>{title.get('post','').replace('>','%>')}\n"
     META[name]=m=dict(label=label,area=area,paper=paper and "%02X%02X%02X"%paper,row={**row,"font":face[row.get("f",2)]},title={**title,"font":face[title["f"]]},frame=[],fonts=[f for _,f in fonts],**(more or {}))
     d=os.path.join(OUT,"wps",name); shutil.copytree(os.path.join(BASE,"wps/Desktop95"),d)
     sv=lambda im,n: level(im).save(os.path.join(d,n+".bmp"),"BMP")
@@ -72,6 +72,7 @@ def theme(name,label,frame,holes,area,row,title,paper,fonts=(),extra="",more=Non
     c=open(os.path.join(BASE,"themes/Desktop95.cfg")).read().replace("Desktop95.",name+"."); open(os.path.join(OUT,"themes",name+".cfg"),"w").write(c)
 def new(): im=Image.new("RGB",(320,240),KEY); return im,ImageDraw.Draw(im)
 def buttons(d,x,y):
+    if capbuttons(d,x+50,y-2): return
     for i,k in enumerate("_ox"):
         bx=x+i*16+(2 if k=="x" else 0); raised(d,bx,y,bx+15,y+13)
         if k=="_": d.line((bx+4,y+10,bx+9,y+10),fill=INK); d.line((bx+4,y+9,bx+9,y+9),fill=INK)
@@ -87,10 +88,11 @@ def rows(w,h,x,ty,fg=INKH,bg=PAPERH,icon=True,f=2,th=15,sel="FFFFFF",hl=HL,ix=3)
     return pre+t+(f"%Vl(row,{ix},{(h-16)//2},16,16,-)\n%?Lc<{pick(True)}|{pick()}>\n" if icon else "")
 B14=((3,"14-Adobe-Helvetica-Bold"),); GREY="C0C0C0"; WT="FFFFFF"
 def window(icon=True,fill=PAPER):
-    im,d=new(); raised(d,3,3,316,212); grad(d,200,6,313,23); d.rectangle((6,6,200,23),fill=T1)
-    if icon: im.paste(small("folder"),(8,7),mask(small("folder")))
+    im,d=new(); raised(d,3,3,316,212); caption(d,6,6,313,23,200)
+    if icon and not OLD: im.paste(small("folder"),(8,7),mask(small("folder")))
     buttons(d,263,8); sunken(d,6,26,313,209,fill); return im,d
 BAR=dict(at=(28,8,172,14),f=3,fg=WT,bg=NV)
+if OLD: BAR=dict(at=(60,8,200,14),f=3,fg=INKH if LOOK=="mac" else WT,bg=FACEH if LOOK=="mac" else NV,mid=True)
 # Explorer: a window with small icons
 im,d=window(); A=(8,28,304,180)
 theme("explorer","Explorer",im,[BAR["at"],A],A,dict(h=18,x=24,ty=1),BAR,PAPER,B14)
@@ -105,7 +107,8 @@ theme("startmenu","Start Menu",im,[T["at"],A],A,dict(h=23,x=28,ty=4,bg=FACEH,ix=
 A=(0,34,320,182)
 theme("largeprint","Large Print",None,[],A,dict(h=26,x=30,ty=4,fg=WT,bg=None,f=3,th=18,ix=7),dict(at=(7,8,306,20),f=4,fg=WT),None,((3,"18-Adobe-Helvetica"),(4,"18-Adobe-Helvetica-Bold")))
 # Command prompt
-im,d=window(False,BK); d.rectangle((9,8,22,20),fill=BK,outline=G); d.line((11,11,13,13),fill=WH); d.line((13,13,11,15),fill=WH); d.line((15,16,19,16),fill=WH); d.text((28,7),"Command Prompt",font=FB,fill=WH)
+im,d=window(False,BK); captitle(d,28,7,"Command Prompt",FB,6,313)
+if not OLD: d.rectangle((9,8,22,20),fill=BK,outline=G); d.line((11,11,13,13),fill=WH); d.line((13,13,11,15),fill=WH); d.line((15,16,19,16),fill=WH)
 A=(9,46,302,162); T=dict(at=(9,28,302,16),f=3,fg=GREY,bg="000000",pre="C:\\",post=">")
 theme("prompt","Command Prompt",im,[T["at"],A],A,dict(h=18,x=18,ty=1,fg=GREY,bg="000000",icon=False,f=3,th=16,sel="000000",hl=GREY),T,BK,((3,"16-Terminus"),))
 # Side panel: explorer list with what is playing beside it

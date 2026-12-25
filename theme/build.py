@@ -3,7 +3,7 @@ usage: build.py <rockbox source folder>   (uses its fonts/ and tools/convbdf)"""
 import os, shutil, subprocess, sys, zipfile
 from PIL import Image, ImageDraw, ImageFont, BdfFontFile
 HERE=os.path.dirname(os.path.abspath(__file__)); SRC=sys.argv[1]
-NAME="Desktop95"; OUT=os.path.join(HERE,"out-roles" if os.environ.get("D95_ROLES") else "out"); RB=os.path.join(OUT,".rockbox"); W=os.path.join(RB,"wps",NAME)
+NAME="Desktop95"; OUT=os.path.join(HERE,"out"+("-roles" if os.environ.get("D95_ROLES") else "")+("-"+os.environ["D95_LOOK"] if os.environ.get("D95_LOOK","95")!="95" else "")); RB=os.path.join(OUT,".rockbox"); W=os.path.join(RB,"wps",NAME)
 shutil.rmtree(OUT,ignore_errors=True)
 for d in (W,os.path.join(RB,"themes"),os.path.join(RB,"fonts")): os.makedirs(d)
 TEAL=(0,128,128); G=(192,192,192); WH=(255,255,255); DK=(128,128,128); BK=(0,0,0); NAVY=(0,0,128); LG=(223,223,223)
@@ -19,6 +19,19 @@ def bar(t): # the title bar, from left (0) to right (1)
     q=round(t*65535); return (201,q>>8,q&255) if ROLES else (int(16*t),int(132*t),int(128+80*t))
 def banner(t): # the strip beside the start menu, from top (0) to bottom (1)
     q=round(t*65535); return (203,q>>8,q&255) if ROLES else (0,0,int(200-88*t))
+# Other looks for the same screens: D95_LOOK draws the windows, buttons and taskbar like 31, 98, xp or mac instead of 95. Everything
+# stays in the same place. face, paper, ink, t1, t2, highlight and desktop are the look's own color scheme.
+LOOK=os.environ.get("D95_LOOK","95"); SUF=("-roles" if ROLES else "")+("" if LOOK=="95" else "-"+LOOK)
+LOOKS={"31":("Windows 3.1","c0c0c0","ffffff","000000","000080","000080","000080","606880"),"98":("Windows 98","d4d0c8","ffffff","000000","0a246a","a6caf0","0a246a","3a6ea5"),
+    "xp":("Windows XP","ece9d8","ffffff","000000","0054e3","3d95ff","316ac5","5a7edc"),"mac":("Classic Mac","dddddd","ffffff","000000","000000","666666","000000","66669a")}
+if LOOK!="95" and not ROLES: # without the editor, the look's own colors
+    f_,p_,i_,a_,b_=[tuple(bytes.fromhex(c)) for c in LOOKS[LOOK][1:6]]; m_=lambda a,b,k:tuple(int(v+(w-v)*k+1e-6) for v,w in zip(a,b))
+    FACE,LIGHT,HI,SHADE,EDGE,INK,PAPER,DIM,T1=f_,m_(f_,WH,.5),WH,m_(f_,BK,1/3),BK,i_,p_,m_(i_,f_,1/3),a_
+    def bar(t): return m_(a_,b_,t)
+    def banner(t): return tuple(min(255,int(c*(200-88*t)/128)) for c in a_)
+OLD=LOOK in("31","mac")                                          # flat windows with a black edge and a title in the middle
+TASK,TASKI=(T1,WH) if LOOK=="xp" else (FACE,INK)                 # the taskbar and what is written on it
+CAP,CAPI=(FACE,INK) if LOOK=="mac" else (T1,WH)                  # the title bar behind live text
 # Rockbox dithers bitmaps down to 16-bit colour. These values land exactly on one 16-bit level, so flat
 # areas stay flat and match the colours Rockbox paints behind text.
 def exact(bits):
@@ -35,21 +48,85 @@ def save(im,n): level(im).save(os.path.join(W,n),"BMP")
 # fonts: Adobe Helvetica bitmaps that ship with Rockbox, packed here so the theme needs nothing else
 def font(n):
     b=os.path.join(SRC,"fonts",n+".bdf"); subprocess.run([os.path.join(SRC,"tools","convbdf"),"-f","-o",os.path.join(RB,"fonts",n+".fnt"),b],check=True,stdout=subprocess.DEVNULL)
-    with open(b,"rb") as f: BdfFontFile.BdfFontFile(f).save(os.path.join(HERE,"tmp"))
-    return ImageFont.load(os.path.join(HERE,"tmp.pil"))
+    with open(b,"rb") as f: BdfFontFile.BdfFontFile(f).save(os.path.join(HERE,"tmp"+SUF))
+    return ImageFont.load(os.path.join(HERE,"tmp"+SUF+".pil"))
 F=font("15-Adobe-Helvetica"); FS=font("12-Adobe-Helvetica"); FB=font("16-Adobe-Helvetica-Bold")
 tw=lambda f,t:round(f.getlength(t))
 
 # ---- 95 style edges
 def raised(d,x0,y0,x1,y1,fill=FACE):
+    if LOOK!="95": return raised_(d,x0,y0,x1,y1,fill)
     d.rectangle((x0,y0,x1,y1),fill=fill)
     d.line((x0,y1,x0,y0,x1,y0),fill=HI); d.line((x0,y1,x1,y1,x1,y0),fill=EDGE)
     d.line((x0+1,y1-1,x1-1,y1-1,x1-1,y0+1),fill=SHADE)
 def sunken(d,x0,y0,x1,y1,fill=PAPER):
+    if LOOK!="95": return sunken_(d,x0,y0,x1,y1,fill)
     d.rectangle((x0,y0,x1,y1),fill=fill)
     d.line((x0,y1,x0,y0,x1,y0),fill=SHADE); d.line((x0+1,y1-1,x0+1,y0+1,x1-1,y0+1),fill=EDGE)
     d.line((x0+1,y1,x1,y1,x1,y0+1),fill=HI); d.line((x0+2,y1-1,x1-1,y1-1,x1-1,y0+2),fill=LIGHT)
-def thin(d,x0,y0,x1,y1): d.rectangle((x0,y0,x1,y1),fill=FACE); d.line((x0,y1,x0,y0,x1,y0),fill=SHADE); d.line((x0+1,y1,x1,y1,x1,y0+1),fill=HI)
+def thin(d,x0,y0,x1,y1):
+    if LOOK not in("95","98"): return sunken_(d,x0,y0,x1,y1,FACE)
+    d.rectangle((x0,y0,x1,y1),fill=FACE); d.line((x0,y1,x0,y0,x1,y0),fill=SHADE); d.line((x0+1,y1,x1,y1,x1,y0+1),fill=HI)
+
+# ---- the same parts in the other looks
+def raised_(d,x0,y0,x1,y1,fill):
+    if x1-x0>200 and y1-y0>40:                                   # a window
+        if LOOK=="xp":
+            for y in range(y0,y1+1):
+                i=(5,3,2,1,1)[y-y0] if y-y0<5 else 0; d.line((x0+i,y,x1-i,y),fill=T1)
+            d.line((x0,y0+5,x0,y1),fill=banner(1)); d.line((x1,y0+5,x1,y1),fill=banner(1)); d.line((x0,y1,x1,y1),fill=banner(1)); d.rectangle((x0+3,y0+3,x1-3,y1-3),fill=fill)
+        else:
+            d.rectangle((x0,y0,x1,y1),fill=fill,outline=EDGE)
+            if LOOK=="31": d.rectangle((x0+2,y0+2,x1-2,y1-2),outline=EDGE)
+            else: d.line((x0+1,y1-1,x0+1,y0+1,x1-1,y0+1),fill=HI); d.line((x0+1,y1-1,x1-1,y1-1,x1-1,y0+1),fill=SHADE)
+        return
+    if LOOK=="98":                                               # softer buttons, with one thin line around them
+        d.rectangle((x0,y0,x1,y1),fill=fill); d.line((x0,y1,x0,y0,x1,y0),fill=HI); d.line((x0,y1,x1,y1,x1,y0),fill=SHADE); return
+    edge=(0,60,116) if LOOK=="xp" else EDGE
+    d.rectangle((x0+1,y0+1,x1-1,y1-1),fill=fill)
+    d.line((x0+1,y1-1,x0+1,y0+1,x1-1,y0+1),fill=HI); d.line((x0+2,y1-1,x1-1,y1-1),fill=SHADE)
+    if LOOK=="xp": d.line((x0+1,y0+2,x1-1,y0+2),fill=HI)
+    else: d.line((x1-1,y1-1,x1-1,y0+2),fill=SHADE)
+    if LOOK=="31" and y1-y0>16: d.line((x0+3,y1-2,x1-2,y1-2,x1-2,y0+3),fill=SHADE)
+    d.line((x0+1,y0,x1-1,y0),fill=edge); d.line((x0+1,y1,x1-1,y1),fill=edge); d.line((x0,y0+1,x0,y1-1),fill=edge); d.line((x1,y0+1,x1,y1-1),fill=edge)
+def sunken_(d,x0,y0,x1,y1,fill):
+    d.rectangle((x0,y0,x1,y1),fill=fill,outline=(127,157,185) if LOOK=="xp" else EDGE)
+    if LOOK=="98": d.line((x0,y1,x0,y0,x1,y0),fill=SHADE); d.line((x0+1,y1,x1,y1,x1,y0+1),fill=HI)
+def square(d,x,y,s,f=None): d.rectangle((x,y,x+s,y+s),fill=f or FACE,outline=INK)
+def caption(d,x0,y0,x1,y1,flat=0):
+    """the title bar; up to flat it has one color, for live text"""
+    if LOOK=="xp":                                               # over the window's rounded top, lighter above and darker below
+        for y in range(y0-3,y1+1):
+            n=y-y0+3; i=(5,3,2,1,1)[n] if n<5 else 0; d.line((x0-3+i,y,x1+3-i,y),fill=[bar(.45),bar(.8),bar(.45),bar(.2)][n] if n<4 else banner(1) if y==y1 else T1)
+        d.line((x0-3,y1+1,x1+3,y1+1),fill=banner(1)); return
+    if LOOK=="mac":
+        d.rectangle((x0-1,y0-1,x1+1,y1),fill=FACE); d.line((x0-3,y1+1,x1+3,y1+1),fill=EDGE)
+        for y in range(y0+3,y1-2,2): d.line((x0,y,x1,y),fill=INK)
+        d.rectangle((x0+4,y0+2,x0+17,y1-2),fill=FACE); square(d,x0+6,y0+3,10); return
+    for x in range(max(x0,flat),x1+1): t=(x-max(x0,flat))/(x1-max(x0,flat)); d.line((x,y0,x,y1),fill=T1 if LOOK=="31" else bar(t))
+    if flat: d.rectangle((x0,y0,flat,y1),fill=T1)
+    if LOOK=="31":
+        d.line((x0-1,y1+1,x1+1,y1+1),fill=EDGE); d.rectangle((x0,y0,x0+17,y1),fill=FACE); d.line((x0+18,y0,x0+18,y1),fill=EDGE); d.rectangle((x0+3,y0+7,x0+14,y0+10),fill=WH,outline=BK); d.line((x0+4,y0+11,x0+15,y0+11,x0+15,y0+8),fill=SHADE)
+def capbuttons(d,x1,y0):
+    """the buttons at the right end of a title bar that ends at x1; False if they are the usual ones"""
+    if LOOK in("95","98"): return False
+    if LOOK=="mac": d.rectangle((x1-17,y0+2,x1-4,y0+15),fill=FACE); square(d,x1-16,y0+3,10); d.rectangle((x1-16,y0+3,x1-10,y0+9),outline=INK)
+    if LOOK=="31":
+        for n,x in enumerate((x1-36,x1-17)):
+            d.line((x-1,y0,x-1,y0+17),fill=EDGE); d.rectangle((x,y0,x+17,y0+17),fill=FACE); d.line((x,y0+16,x,y0,x+16,y0),fill=HI); d.line((x,y0+17,x+17,y0+17,x+17,y0),fill=SHADE); d.line((x+1,y0+16,x+16,y0+16,x+16,y0+1),fill=SHADE)
+            for i in range(4): y=y0+(10-i if n==0 else 6+i); d.line((x+8-i,y,x+8+i,y),fill=INK)
+    if LOOK=="xp":
+        for n,x in enumerate((x1-48,x1-32,x1-16)):
+            c=(224,72,48) if n==2 else bar(.35); d.rectangle((x+1,y0+1,x+13,y0+13),fill=c); d.line((x+1,y0+2,x+12,y0+2),fill=(248,144,120) if n==2 else bar(.9))
+            for l in((x+1,y0,x+13,y0),(x+1,y0+14,x+13,y0+14),(x,y0+1,x,y0+13),(x+14,y0+1,x+14,y0+13)): d.line(l,fill=WH)
+            if n==0: d.rectangle((x+3,y0+10,x+7,y0+11),fill=WH)
+            if n==1: d.rectangle((x+3,y0+4,x+11,y0+11),outline=WH); d.line((x+3,y0+5,x+11,y0+5),fill=WH)
+            if n==2: [d.line((x+3+o,y0+4,x+10+o,y0+11),fill=WH) or d.line((x+10+o,y0+4,x+3+o,y0+11),fill=WH) for o in(0,1)]
+    return True
+def captitle(d,x,y,t,font,x0,x1):
+    """the title: at x, or in the middle between x0 and x1"""
+    if OLD: w=round(font.getlength(t)); x=(x0+x1-w)//2+1; d.rectangle((x-7,y-1,x+w+5,y+14),fill=CAP)
+    d.text((x,y),t,font=font,fill=CAPI)
 
 # ---- icons, 32x32, drawn for this theme
 def cd(d,x,y,r):
@@ -137,24 +214,37 @@ def cut(im,name,ox,oy,holes):
 TRAY=[(208,221,34,15),(242,221,26,15),(271,221,43,15)]
 # ---- taskbar
 def taskbar(d,y=216):
-    d.rectangle((0,y,319,239),fill=FACE); d.line((0,y+1,319,y+1),fill=HI); thin(d,268,y+4,316,y+20)
+    if LOOK=="xp":
+        d.rectangle((0,y,319,y+23),fill=T1); d.line((0,y,319,y),fill=bar(.5)); d.line((0,y+1,319,y+1),fill=bar(.9)); d.line((0,y+2,319,y+2),fill=bar(.4)); d.line((0,y+23,319,y+23),fill=banner(1))
+        d.line((206,y+3,206,y+22),fill=banner(1)); d.line((207,y+3,207,y+22),fill=bar(.7)); return
+    if OLD:
+        d.rectangle((0,y,319,y+23),fill=FACE); d.line((0,y,319,y),fill=EDGE); d.line((0,y+1,319,y+1),fill=HI); d.line((268,y+1,268,y+23),fill=EDGE); d.line((206,y+1,206,y+23),fill=EDGE); return
+    if LOOK=="98":
+        d.rectangle((0,y,319,y+23),fill=FACE)
+        for x in(2,206): d.line((x,y+4,x,y+20),fill=HI); d.line((x+1,y+4,x+1,y+20),fill=SHADE)
+    if LOOK=="95": d.rectangle((0,y,319,239),fill=FACE)
+    d.line((0,y+1,319,y+1),fill=HI); thin(d,268,y+4,316,y+20)
 tb=Image.new("RGB",(320,24)); taskbar(ImageDraw.Draw(tb),0); 
 BARL,BARD=cut(tb,"bar",0,216,[(8,221,196,15)]+TRAY)
 fr=[]
 for i in range(12):
-    f=Image.new("RGB",(20,11),FACE); d=ImageDraw.Draw(f); d.rectangle((0,1,16,9),fill=(64,64,64),outline=INK); d.rectangle((17,3,18,7),fill=INK)
+    f=Image.new("RGB",(20,11),TASK); d=ImageDraw.Draw(f); d.rectangle((0,1,16,9),fill=(64,64,64),outline=TASKI); d.rectangle((17,3,18,7),fill=TASKI)
     n=14 if i==11 else round(14*i/10); c=RED if i<=2 else ((255,200,0) if i==11 else (0,192,0)); hi=tuple(min(255,v+110) for v in c)
     if n: d.rectangle((2,3,1+n,7),fill=c); d.line((2,3,1+n,3),fill=hi)
     if i==11: d.line((10,1,6,5,10,5,6,9),fill=BK)
     fr.append(f)
-b=Image.new("RGB",(20,132)); [b.paste(f,(0,11*i)) for i,f in enumerate(fr)]; b=Image.new("RGB",(26,180),FACE); [b.paste(f,(3,15*i+2)) for i,f in enumerate(fr)]; save(b,"battery-bar.bmp")
+b=Image.new("RGB",(20,132)); [b.paste(f,(0,11*i)) for i,f in enumerate(fr)]; b=Image.new("RGB",(26,180),TASK); [b.paste(f,(3,15*i+2)) for i,f in enumerate(fr)]; save(b,"battery-bar.bmp")
 
 # ---- CD Player window over the desktop
 bg=Image.new("RGB",(320,240),KEY); d=ImageDraw.Draw(bg); taskbar(d)
-raised(d,47,23,273,197); d.rectangle((48,24,271,195),outline=LIGHT); d.line((48,195,271,195,271,24),fill=SHADE)
-for x in range(50,271): d.line((x,26,x,43),fill=bar((x-50)/220) if ROLES else (round(16*(x-50)/220),round(132*(x-50)/220),round(128+80*(x-50)/220)))
-cd(d,52,27,7); d.text((70,27),"CD Player",font=FB,fill=WH)
-for i,x in enumerate((224,240,255)):
+raised(d,47,23,273,197)
+if LOOK=="95": d.rectangle((48,24,271,195),outline=LIGHT); d.line((48,195,271,195,271,24),fill=SHADE)
+if LOOK!="95": caption(d,50,26,270,43)
+else:
+  for x in range(50,271): d.line((x,26,x,43),fill=bar((x-50)/220) if ROLES else (round(16*(x-50)/220),round(132*(x-50)/220),round(128+80*(x-50)/220)))
+if not OLD: cd(d,52,27,7)
+captitle(d,70,27,"CD Player",FB,50,270)
+for i,x in enumerate(() if capbuttons(d,270,26) else (224,240,255)):
     raised(d,x,28,x+14,41)
     if i==0: d.rectangle((x+3,37,x+8,38),fill=INK)
     if i==1: d.rectangle((x+3,31,x+10,37),outline=INK); d.line((x+3,32,x+10,32),fill=INK)
@@ -186,7 +276,7 @@ for t,y in(("Artist:",122),("Title:",147)):
 sunken(d,88,172,239,189,SHADE)
 # speaker and volume groove in the taskbar
 d.polygon([(5,225),(8,225),(13,220),(13,235),(8,230),(5,230)],fill=YE,outline=INK)
-for r in(4,8): d.arc((13-r,228-r,13+r,228+r),-50,50,fill=INK)
+for r in(4,8): d.arc((13-r,228-r,13+r,228+r),-50,50,fill=TASKI)
 sunken(d,30,220,131,236,SHADE)
 
 HOLES=[(96,70,45,45),(173,73,20,11),(219,68,24,22),(243,68,24,22),(249,100,12,11),(86,70,4,45),(92,125,155,15),(92,150,155,15),(52,173,34,15),(241,173,30,15),(90,174,148,14)]
@@ -236,11 +326,11 @@ clock="%?cc<%?St(time format)<%cH:%cM|%cl:%cM>>"
 batdraw="%?bc<%xd(Bl)|%?bl<%xd(Ba)|%xd(Ba)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)>>"
 on=lambda bg,fg=INK:f"%Vs(gradient)%Vg({hx(bg)},{hx(bg)},{hx(fg)})"      # text on a flat colour, over any wallpaper
 tray=f"""%V(208,221,34,15,2)
-{on(FACE)}%ar%bl%%
+{on(TASK,TASKI)}%ar%bl%%
 %V(242,221,26,15,-)
 {batdraw}
 %V(271,221,43,15,2)
-{on(FACE)}%ac{clock}
+{on(TASK,TASKI)}%ac{clock}
 """
 loads="".join(f"%xl(icon-{k.lower()},icon-{k.lower()}.bmp,16,0)\n" for k in ICONS)
 # what shows around the CD Player window: n, clip width and height
@@ -302,7 +392,7 @@ wps=f"""# Desktop 95 - CD Player, 320x240
 %V(32,222,98,13,-)
 %pv(0,0,98,13,fill-vol.bmp,slider,V,backdrop,Y)
 %V(138,221,68,15,2)
-{on(FACE)}%?mh<Hold|%?mv(2)<%pv dB|%pp of %pe>>
+{on(TASK,TASKI)}%?mh<Hold|%?mv(2)<%pv dB|%pp of %pe>>
 {tray}"""
 # icon number carried by each main menu row in Rockbox 4.0 -> picture. %?LI starts at 1; the last slot is icon 0 (Database)
 M={29:0,28:11,20:4,21:5,2:6,9:7,24:8,10:9}
@@ -311,12 +401,14 @@ def pick(f): return "%?LI<"+"|".join([f"%?mp<{f(3)}|{f(2)}|{f(2)}|{f(2)}|{f(2)}>
 # on the backdrop (%VB) and not only over it. Without paper, the USB and quick screens (21 and 10) get a window instead.
 SCREEN="%?if(%cs, =, 21)<Connected to PC|%?if(%cs, =, 10)<Quick Screen|%?if(%cs, =, 3)<Recording| >>>"     # their title, where a list has its own
 # Showing and hiding (%Vd) has to stay out of the %VB viewports: Rockbox would go on drawing there with the wrong source.
+# the window the quick screen gets, as rectangles in 314x210; the editor's preview draws it from this too
+FRAME=[["EDGE",0,0,314,210],["FACE",1,1,312,208]] if OLD else [["T1",0,0,314,210],["FACE",2,2,310,206]] if LOOK=="xp" else [["EDGE",0,0,314,210],["LIGHT",0,0,313,209],["SHADE",1,1,312,208],["HI",1,1,311,207],["FACE",2,2,310,206]]
 def backdrop(area,paper,ink,bar=18,hl=HL):
     x,y,w,h=area; dr=lambda *a:"%dr("+",".join(map(str,a))+")"
     if paper: label="paper"; ui=""; art=f"%Vl(paper,{x},{y},{w},{h},-)%VB\n{dr(0,0,w,h,paper)}\n"; show="%?if(%cs, =, 1)<|%Vd(paper)%?if(%cs, =, 21)<%VI(usb)%Vd(usb)>>"
     else:
         x,y,w,h=8,bar+10,304,198-bar; ink=hx(INK); paper=hx(FACE)
-        art=(f"%Vl(window,3,3,314,210,-)%VB\n{dr(0,0,314,210,hx(EDGE))}{dr(0,0,313,209,hx(LIGHT))}{dr(1,1,312,208,hx(SHADE))}{dr(1,1,311,207,hx(HI))}{dr(2,2,310,206,hx(FACE))}{dr(3,3,308,bar,hl)}\n")
+        art=(f"%Vl(window,3,3,314,210,-)%VB\n{"".join(dr(*r,hx(dict(EDGE=EDGE,LIGHT=LIGHT,SHADE=SHADE,HI=HI,FACE=FACE,T1=T1)[k])) for k,*r in FRAME)}{dr(3,3,308,bar,hl)}\n")
         ui=f"%Vi(window,{x},{y},{w},{h},2)%Vf({ink})\n"; on_="%VI(window)%Vd(window)"; show=f"%?if(%cs, =, 1)<|%?if(%cs, =, 21)<%Vd(window)%VI(usb)%Vd(usb)|%?if(%cs, =, 10)<{on_}>>>"
     # The USB screen's area is one pixel high and lies on a line. Rockbox's own cable picture is cut down to that line, the
     # keypad mode it writes comes out right below it, and the theme's picture (200x64) goes above, against the right edge.
@@ -347,7 +439,7 @@ sbs=f"""# Desktop 95 - desktop, lists and taskbar, 320x240
 %s%?Lt< %Lt|  {SCREEN}>
 # taskbar
 %V(8,221,196,15,2)
-{on(FACE)}%?mp< |%s%?ia<%ia - >%?it<%it|%fn>|%s%?ia<%ia - >%?it<%it|%fn>|%s%?it<%it|%fn>|%s%?it<%it|%fn>>
+{on(TASK,TASKI)}%?mp< |%s%?ia<%ia - >%?it<%it|%fn>|%s%?ia<%ia - >%?it<%it|%fn>|%s%?it<%it|%fn>|%s%?it<%it|%fn>>
 {tray}"""
 open(os.path.join(RB,"wps",NAME+".wps"),"w").write(wps); open(os.path.join(RB,"wps",NAME+".sbs"),"w").write(sbs)
 open(os.path.join(RB,"themes",NAME+".cfg"),"w").write(f"""# Desktop 95 theme for iPod Classic
@@ -369,7 +461,7 @@ filetype colours: -
 ui viewport: -
 """)
 for x in("12-Adobe-Helvetica.fnt","16-Adobe-Helvetica-Bold.fnt"): os.remove(os.path.join(RB,"fonts",x))
-for x in("tmp.pil","tmp.pbm"): os.remove(os.path.join(HERE,x))
+for x in(".pil",".pbm"): os.remove(os.path.join(HERE,"tmp"+SUF+x))
 os.makedirs(os.path.join(RB,"docs"))
 with open(os.path.join(SRC,"fonts","15-Adobe-Helvetica.bdf"),errors="replace") as f, open(os.path.join(RB,"docs",NAME+"-font-notice.txt"),"w") as o:
     o.write("Font notice for 15-Adobe-Helvetica.fnt, from the Rockbox source:\n\n"+"".join(l.split(" ",1)[1] if " " in l else "\n" for l in f if l.startswith(("COMMENT","COPYRIGHT","NOTICE"))))
@@ -404,7 +496,7 @@ ICON NAMES
   About 10 letters fit. Do not use the characters , ( ) % < > | ; # in a name.
   The names seen behind the CD Player window are in wps/Desktop95.wps, on the lines that start with %ac.
 """)
-if not ROLES:
+if not SUF:
     z=os.path.join(HERE,NAME+"-theme.zip")
     with zipfile.ZipFile(z,"w",zipfile.ZIP_DEFLATED) as f:
         for r,_,fs in os.walk(RB):

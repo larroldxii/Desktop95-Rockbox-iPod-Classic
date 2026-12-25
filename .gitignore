@@ -16,3 +16,9 @@ theme/*.zip
 tmp.p?m
 tmp.pil
 !downloads/*
+out-*/
+lists-roles-*.json
+players-roles-*.json
+locks-roles-*.json
+tmp*.p?m
+tmp*.pil

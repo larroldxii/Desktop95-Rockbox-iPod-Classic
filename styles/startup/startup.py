@@ -2,14 +2,15 @@
 import os,sys,random,types
 from PIL import Image,ImageDraw,ImageFont,BdfFontFile,ImageFilter
 SRC=sys.argv[1]; H=os.path.dirname(os.path.abspath(__file__)); BUILD=os.path.join(H,"../../theme/build.py")
-code=open(BUILD).read(); ns={"Image":Image,"ImageDraw":ImageDraw,"os":types.SimpleNamespace(environ={})}   # without D95_ROLES: no color scheme here
+LOOK=os.environ.get("D95_LOOK","95"); code=open(BUILD).read(); ns={"Image":Image,"ImageDraw":ImageDraw,"os":types.SimpleNamespace(environ={"D95_LOOK":LOOK})}   # without D95_ROLES: no color scheme here
 exec(code[code.index("TEAL="):code.index("# fonts:")],ns); exec(code[code.index("def raised"):code.index("# (icon, label")],ns)
-raised,sunken,cd=[ns[k] for k in("raised","sunken","cd")]; TEAL,G,WH,DK,BK,NAVY=[ns[k] for k in("TEAL","G","WH","DK","BK","NAVY")]
-OUT=os.path.join(H,"out"); os.makedirs(OUT,exist_ok=True); W,HT,FULL=320,98,240
+raised,sunken,cd,caption,captitle,OLD,FACE,HILITE=[ns[k] for k in("raised","sunken","cd","caption","captitle","OLD","FACE","T1")]; TEAL,G,WH,DK,BK,NAVY=[ns[k] for k in("TEAL","G","WH","DK","BK","NAVY")]; DESK=TEAL
+if LOOK!="95": HILITE=tuple(bytes.fromhex(ns["LOOKS"][LOOK][6])); DESK=tuple(bytes.fromhex(ns["LOOKS"][LOOK][7]))
+OUT=os.path.join(H,"out" if LOOK=="95" else "out-"+LOOK); os.makedirs(OUT,exist_ok=True); W,HT,FULL=320,98,240
 def font(n):
-    with open(os.path.join(SRC,"fonts",n+".bdf"),"rb") as f: BdfFontFile.BdfFontFile(f).save(os.path.join(H,"tmp"))
-    f=ImageFont.load(os.path.join(H,"tmp.pil"))
-    for e in("pil","pbm"): os.remove(os.path.join(H,"tmp."+e))
+    with open(os.path.join(SRC,"fonts",n+".bdf"),"rb") as f: BdfFontFile.BdfFontFile(f).save(os.path.join(H,"tmp"+LOOK))
+    f=ImageFont.load(os.path.join(H,"tmp"+LOOK+".pil"))
+    for e in("pil","pbm"): os.remove(os.path.join(H,"tmp"+LOOK+"."+e))
     return f
 F=font("15-Adobe-Helvetica"); FB=font("14-Adobe-Helvetica-Bold"); BIG=font("27-Adobe-Helvetica-Bold"); MID=font("18-Adobe-Helvetica-Bold"); T=font("16-Terminus")
 def player(d,x,y,k): # the app's little music player, k pixels per dot
@@ -46,9 +47,12 @@ def sky():
     im=clouds(HT,((30,24,1),(112,70,1.3),(210,18,.9),(292,60,1.3),(18,86,1))); strip(ImageDraw.Draw(im),90,97); return im
 def sky_full():
     im=clouds(FULL,((40,30,1.4),(150,14,1.1),(272,44,1.5),(20,120,1.3),(300,128,1.4),(120,200,1.7),(236,206,1.3),(24,214,1))); strip(ImageDraw.Draw(im),226,239); return im
-def window(): return Image.new("RGB",(W,HT),TEAL)
+def window(): return Image.new("RGB",(W,HT),DESK)
 def window_full():
-    im=Image.new("RGB",(W,FULL),TEAL); d=ImageDraw.Draw(im); d.rectangle((0,216,319,239),fill=G); d.line((0,217,319,217),fill=WH); return im
+    im=Image.new("RGB",(W,FULL),DESK); d=ImageDraw.Draw(im)
+    if LOOK=="95": d.rectangle((0,216,319,239),fill=G); d.line((0,217,319,217),fill=WH)
+    else: ns["taskbar"](d)
+    return im
 def prompt(): return typed(HT,1,("Starting Desktop 95...","","MUSIC.SYS loaded.","SPEAKER.DRV loaded.","","C:\\>play"))
 def prompt_full(): return typed(FULL,6,("Starting Desktop 95...","","HEADPHONES.SYS loaded.","CLICKWHEEL.DRV loaded.","MUSIC.SYS loaded.","SPEAKER.DRV loaded.","","C:\\>cd music","","C:\\MUSIC>play"))
 def prompt_less(): return Image.new("RGB",(W,HT),BK)          # with something laid over it, the prompt has less to say
@@ -60,12 +64,14 @@ def typed(h,y,lines):
 # ---- what can be laid over any background: the logo and the "Starting iPod" window, alone or together
 def dialog(d,y,small=False):
     h=45 if small else 81; raised(d,34,y,285,y+h)
-    for x in range(37,283): t=(x-37)/245; d.line((x,y+3,x,y+20),fill=(int(16*t),int(132*t),int(128+80*t)))
-    d.text((42,y+5),"Starting iPod",font=FB,fill=WH)
+    if LOOK=="95":
+        for x in range(37,283): t=(x-37)/245; d.line((x,y+3,x,y+20),fill=(int(16*t),int(132*t),int(128+80*t)))
+    else: caption(d,37,y+3,282,y+20)
+    captitle(d,42,y+5,"Starting iPod",FB,37,282)
     if not small: cd(d,46,y+29,13); d.text((84,y+28),"Please wait while your music",font=F,fill=BK); d.text((84,y+43),"gets ready.",font=F,fill=BK)
     y+=h-19; sunken(d,45,y,274,y+13)
     if y<100:                                             # on the full screen, the custom Rockbox fills the bar itself
-        for x in range(48,200,9): d.rectangle((x,y+3,x+6,y+10),fill=NAVY)
+        for x in range(48,200,9): d.rectangle((x,y+3,x+6,y+10),fill=HILITE)
 def wide(d,y,rim): player(d,52,y,2); words(d,112,y+8,NAME,BIG,rim); forpod(d,114,y+39,rim)
 def tall(d,rim): player(d,130,28,3); words(d,86,130,NAME,BIG,rim); forpod(d,(W-int(FB.getlength("for iPod")))//2,163,rim)
 def tiny(d,rim): player(d,88,6,1); words(d,118,9,NAME,MID,rim)
@@ -78,5 +84,7 @@ for r in(False,True):                                         # logo-*: with the
     n="logo" if r else "sky-logo"
     LAYERS.update({n:(HT,lambda d,r=r:wide(d,14,r)),n+"-full":(FULL,lambda d,r=r:tall(d,r)),n+"-both":(HT,lambda d,r=r:tiny(d,r)),n+"-both-full":(FULL,lambda d,r=r:wide(d,30,r))})
 if __name__=="__main__":
-    for f in(sky,window,prompt,prompt_less,sky_full,window_full,prompt_full,prompt_less_full): f().save(os.path.join(OUT,f.__name__.replace("_","-")+".png"))
+    exec(code[code.index("def taskbar"):code.index("tb=Image")],ns)
+    if LOOK!="95": LAYERS={k:v for k,v in LAYERS.items() if k.startswith("win")}
+    for f in(window,window_full) if LOOK!="95" else(sky,window,prompt,prompt_less,sky_full,window_full,prompt_full,prompt_less_full): f().save(os.path.join(OUT,f.__name__.replace("_","-")+".png"))
     for n,(h,f) in LAYERS.items(): layer(h,f).save(os.path.join(OUT,n+".png"))

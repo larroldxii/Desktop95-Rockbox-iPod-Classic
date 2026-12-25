@@ -19,9 +19,10 @@ def padlock(d,x,y): # 32x32
 OL_=(160,128,0)
 def dialog(x0,y0,x1,y1,title): # a window with a small padlock in its title bar
     im,d=new(); raised(d,x0,y0,x1,y1)
-    for x in range(x0+3,x1-2): t=(x-x0-3)/(x1-x0-6); d.line((x,y0+3,x,y0+20),fill=ns['bar'](t))
+    caption(d,x0+3,y0+3,x1-3,y0+20); captitle(d,x0+25,y0+4,title,FB,x0+3,x1-3)
+    if OLD: return im,d
     d.arc((x0+9,y0+5,x0+16,y0+14),180,0,fill=WH,width=2); d.rectangle((x0+8,y0+10,x0+17,y0+17),fill=(255,216,64),outline=BK); d.line((x0+12,y0+13,x0+12,y0+14),fill=BK); d.line((x0+13,y0+13,x0+13,y0+14),fill=BK)
-    d.text((x0+25,y0+4),title,font=FB,fill=WH); return im,d
+    return im,d
 # Window: a message with the song that is playing
 im,d=dialog(34,44,285,177,"iPod Locked"); s=Skin("window","Window",im,bar=False); padlock(d,48,76)
 d.text((94,74),"This iPod is locked.",font=F,fill=INK); d.text((94,91),"Slide the hold switch to unlock it.",font=F,fill=INK)
