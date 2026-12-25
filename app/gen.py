@@ -12,7 +12,8 @@ for i in range(11): assert f"{{{{N{i}}}}}" in sbs,i
 cfg=rd("themes/Desktop95.cfg").replace("000080","{{HL}}").replace(NAME,"{{ID}}").replace("# Desktop 95 theme","# {{ID}} - Desktop 95 theme")
 assert NAME not in sbs+wps
 b64=lambda p:base64.b64encode(open(os.path.join(rb,p),"rb").read()).decode()
-img={f[:-4]:b64(f"wps/{NAME}/{f}") for f in sorted(os.listdir(os.path.join(rb,"wps",NAME)))}
+img={f[:-4]:b64(f"wps/{NAME}/{f}") for f in sorted(os.listdir(os.path.join(rb,"wps",NAME))) if f!="usb.bmp"}
+usb={k:b64(f"../usb/{k}.bmp") for k in("plug","pc","songs","drive")}
 extra={f"fonts/{f}":b64(f"fonts/{f}") for f in os.listdir(os.path.join(rb,"fonts"))}
 extra["docs/Desktop95-font-notice.txt"]=b64("docs/Desktop95-font-notice.txt")
 # bitmap font for the preview: per glyph [advance, w, h, xoff, yoff, hex rows]
@@ -35,14 +36,14 @@ def bdf(name,last):
 styles=json.load(open(os.path.join(lists,"lists.json"))); fonts={"15-Adobe-Helvetica":bdf("15-Adobe-Helvetica",255),"08-Schumacher-Clean":bdf("08-Schumacher-Clean",126)}; files={}
 for k,m in styles.items():
     m["sbs"]=token(m["sbs"]); d=os.path.join(lists,"out/wps",k)
-    m["img"]={f[:-4]:base64.b64encode(open(os.path.join(d,f),"rb").read()).decode() for f in sorted(os.listdir(d)) if f[:-4] not in img and not f.startswith("sel-")}
+    m["img"]={f[:-4]:base64.b64encode(open(os.path.join(d,f),"rb").read()).decode() for f in sorted(os.listdir(d)) if f[:-4] not in img and f!="usb.bmp" and not f.startswith("sel-")}
     for f in m["fonts"]:
         fonts.setdefault(f,bdf(f,126)); files[f]=base64.b64encode(open(os.path.join(lists,"out/fonts",f+".fnt"),"rb").read()).decode()
 # CD Player styles, the same way: a .wps, pictures and fonts, and what the preview draws
 play=json.load(open(os.path.join(players,"players.json")))
 for k,m in play.items():
     d=os.path.join(players,"out/wps",k); own=m["fill"] and m["fill"][0]   # the editor draws the progress blocks in the highlight color
-    m["img"]={f[:-4]:base64.b64encode(open(os.path.join(d,f),"rb").read()).decode() for f in sorted(os.listdir(d)) if f[:-4] not in img and f[:-4]!=own}
+    m["img"]={f[:-4]:base64.b64encode(open(os.path.join(d,f),"rb").read()).decode() for f in sorted(os.listdir(d)) if f[:-4] not in img and f!="usb.bmp" and f[:-4]!=own}
     for f in m["fonts"]:
         fonts.setdefault(f,bdf(f,126)); files[f]=base64.b64encode(open(os.path.join(players,"out/fonts",f+".fnt"),"rb").read()).decode()
 # parts of the iPod screen that never change, cut from simulator screenshots, for the preview
@@ -52,6 +53,6 @@ pv={"bar":cut("d1.png","320x24+0+216"),"playbar":cut("d3.png","320x24+0+216"),"s
 boot={k:base64.b64encode(open(os.path.join(startup,"out",k+".png"),"rb").read()).decode() for k in("sky","window","prompt","sky-full","window-full","prompt-full")}
 # where the picture is in the full-screen Rockbox builds (rockbox/build.sh)
 full=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/startup/offsets.json")))
-json.dump({"pv":pv,"boot":boot,"full":full,"sbs":sbs,"wps":wps,"cfg":cfg,"img":img,"extra":extra,"fonts":fonts,"fontFiles":files,"lists":styles,"players":play,"names":names},open("/tmp/t.json","w"))
+json.dump({"pv":pv,"boot":boot,"full":full,"sbs":sbs,"wps":wps,"cfg":cfg,"img":img,"usb":usb,"extra":extra,"fonts":fonts,"fontFiles":files,"lists":styles,"players":play,"names":names},open("/tmp/t.json","w"))
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/template.js"),"w").write("window.TEMPLATE="+open("/tmp/t.json").read()+";\n")
 print(len(img),list(styles),list(play),{k:len(v) for k,v in files.items()})

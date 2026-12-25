@@ -98,6 +98,11 @@ ITEMS=[("Files","Files"),("Database","Database"),("Playing","Playing"),("Playing
 ICONS=list(dict.fromkeys(k for k,_ in ITEMS))
 for k in ICONS: save(ic(k),f"icon-{k.lower()}.bmp")
 save(Image.new("RGB",(320,240),TEAL),"wallpaper.bmp")
+# ---- the picture on the USB screen: the theme has the first one, the editor gets all of them
+import usb
+os.makedirs(os.path.join(W,"../../../usb"),exist_ok=True)
+for k,f in usb.DESIGNS.items(): save(f(),f"../../../usb/{k}.bmp")
+save(usb.DESIGNS["plug"](),"usb.bmp")
 
 # Live text is painted on its own flat colour, and images are cut so none lies under anything that changes:
 # Rockbox can repaint an image without the things on top of it.
@@ -294,13 +299,19 @@ SCREEN="%?if(%cs, =, 21)<Connected to PC|%?if(%cs, =, 10)<Quick Screen|%?if(%cs,
 # Showing and hiding (%Vd) has to stay out of the %VB viewports: Rockbox would go on drawing there with the wrong source.
 def backdrop(area,paper,ink,bar=18,hl=HL):
     x,y,w,h=area; dr=lambda *a:"%dr("+",".join(map(str,a))+")"
-    if paper: label="paper"; ui=""; art=f"%Vl(paper,{x},{y},{w},{h},-)%VB\n{dr(0,0,w,h,paper)}\n"; show="%?if(%cs, =, 1)<|%Vd(paper)%?if(%cs, =, 21)<%Vd(usb)>>"
+    if paper: label="paper"; ui=""; art=f"%Vl(paper,{x},{y},{w},{h},-)%VB\n{dr(0,0,w,h,paper)}\n"; show="%?if(%cs, =, 1)<|%Vd(paper)%?if(%cs, =, 21)<%VI(usb)%Vd(usb)>>"
     else:
         x,y,w,h=8,bar+10,304,198-bar; ink="000000"; paper="C0C0C0"
         art=(f"%Vl(window,3,3,314,210,-)%VB\n{dr(0,0,314,210,'000000')}{dr(0,0,313,209,'DFDFDF')}{dr(1,1,312,208,'808080')}{dr(1,1,311,207,'FFFFFF')}{dr(2,2,310,206,'C0C0C0')}{dr(3,3,308,bar,hl)}\n")
-        ui=f"%Vi(window,{x},{y},{w},{h},2)%Vf({ink})\n"; on_="%VI(window)%Vd(window)"; show=f"%?if(%cs, =, 1)<|%?if(%cs, =, 21)<{on_}%Vd(usb)|%?if(%cs, =, 10)<{on_}>>>"
-    return (f"# backdrop: the wallpaper, and what Rockbox's own screens are drawn on\n{show}\n%V(0,0,320,240,-)%VB\n%x(wall,wallpaper.bmp,0,0)\n{ui}{art}"
-        f"%Vl(usb,{x},{y+6},{w},30,2)%VB%Vb({paper})%Vf({ink})\n%acEject the iPod on your PC\n%acbefore you unplug it.\n# end of backdrop\n")
+        ui=f"%Vi(window,{x},{y},{w},{h},2)%Vf({ink})\n"; on_="%VI(window)%Vd(window)"; show=f"%?if(%cs, =, 1)<|%?if(%cs, =, 21)<%Vd(window)%VI(usb)%Vd(usb)|%?if(%cs, =, 10)<{on_}>>>"
+    # The USB screen's area is one pixel high and lies on a line. Rockbox's own cable picture is cut down to that line, the
+    # keypad mode it writes comes out right below it, and the theme's picture (200x64) goes above, against the right edge.
+    # The editor changes the picture's name in the note, and the first number to center the pictures that need it.
+    line=y+h-20; top=y+36; py=(line-top-64)//2
+    return (f"# backdrop: the wallpaper, and what Rockbox's own screens are drawn on\n# USB picture: plug\n{show}\n%V(0,0,320,240,-)%VB\n%x(wall,wallpaper.bmp,0,0)\n{ui}{art}"
+        f"%Vl(usb,{x},{y+6},{w},30,2)%VB%Vb({paper})%Vf({ink})\n%acEject the iPod on your PC\n%acbefore you unplug it.\n"
+        f"%Vl(usb,{x+4},{line},{w-8},1,-)%VB\n%dr(0,0,{w-8},1,808080)\n%Vi(usb,{x+4},{line},{w-8},1,2)%Vf({ink})\n"
+        f"%Vl(usb,{x},{top},{w},{line-top},-)\n%x(cable,usb.bmp,{w-200},{py})\n# end of backdrop\n")
 sbs=f"""# Desktop 95 - desktop, lists and taskbar, 320x240
 # HIGHLIGHT COLOR: replace every {HL} in this file with your color.
 # ICON NAMES: they are in the long line below "names under the icons".
@@ -364,6 +375,9 @@ ICONS
          icon-recording.bmp, icon-playlists.bmp, icon-plugins.bmp, icon-system.bmp, icon-shortcuts.bmp
   Each is 32 x 32 pixels, 24-bit bitmap. Paint the see-through parts pure pink: red 255, green 0, blue 255.
 
+USB PICTURE
+  File:  wps/Desktop95/usb.bmp, 200 x 64 pixels, 24-bit bitmap, with the same pure pink for the see-through parts.
+
 HIGHLIGHT COLOR
   Open wps/Desktop95.sbs in Notepad. Use Replace All to change {HL} to your color, for example C04000.
   Do the same in themes/Desktop95.cfg, which covers the few screens Rockbox draws itself.
@@ -378,6 +392,6 @@ ICON NAMES
 """)
 z=os.path.join(HERE,NAME+"-theme.zip")
 with zipfile.ZipFile(z,"w",zipfile.ZIP_DEFLATED) as f:
-    for r,_,fs in os.walk(OUT):
+    for r,_,fs in os.walk(RB):
         for x in fs: q=os.path.join(r,x); f.write(q,os.path.relpath(q,OUT))
 print(z,os.path.getsize(z),{l:tw(F,l) for _,l in ITEMS})
