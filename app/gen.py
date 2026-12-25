@@ -53,6 +53,8 @@ def look(suf):
         m["img"]={f[:-4]:base64.b64encode(open(os.path.join(d,f),"rb").read()).decode() for f in sorted(os.listdir(d)) if f[:-4] not in img and f!="usb.bmp" and not f.startswith("sel-")}
         for f in m["fonts"]:
             fonts.setdefault(f,bdf(f,126)); files[f]=base64.b64encode(open(os.path.join(lists,"out-roles"+suf+"/fonts",f+".fnt"),"rb").read()).decode()
+    # the windows for questions and messages, which the editor packs for the custom Rockbox
+    img.update({f[:-4]:b64(f"../popups/{f}") for f in sorted(os.listdir(os.path.join(rb,"../popups")))})
     # CD Player styles, the same way: a .wps, pictures and fonts, and what the preview draws
     play=json.loads(parts(open(os.path.join(players,"players-roles"+suf+".json")).read()))
     for k,m in play.items():
@@ -80,7 +82,7 @@ def differs(a,b):
 def cut(png,geo): return base64.b64encode(subprocess.run(["convert",os.path.join(os.path.dirname(os.path.abspath(__file__)),png),"-crop",geo,"+repage","png:-"],capture_output=True,check=True).stdout).decode()
 pv={"art":cut("pv-art.png","78x78+0+0"),"cover":cut("pv-cover.png","136x136+19+23")}
 pics=lambda d:{k[:-4]:base64.b64encode(open(os.path.join(startup,d,k),"rb").read()).decode() for k in sorted(os.listdir(os.path.join(startup,d)))}
-base,known=look(""); base["boot"]=pics("out")
+base,known=look(""); ns={}; code=open(os.path.join(rb,"../../build.py")).read(); exec(code[code.index("POPS="):code.index("def popups")],ns); base["boot"]=pics("out")
 looks={"l"+k:dict(label=label,colors=colors) for k,(label,*colors) in known.items()}
 # the other looks are mostly the same pictures with other edges, so packed they take little room
 parts_={"l"+k:differs(base,{**look("-"+k)[0],"boot":{**base["boot"],**pics("out-"+k)}}) for k in known}
@@ -88,6 +90,6 @@ packed=base64.b64encode(gzip.compress(json.dumps(parts_).encode(),9,mtime=0)).de
 # where the picture is in the full-screen Rockbox builds (rockbox/build.sh)
 full=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/startup/offsets.json")))
 sets={n:{k[:-4]:base64.b64encode(open(os.path.join(packs,"out",n,k),"rb").read()).decode() for k in sorted(os.listdir(os.path.join(packs,"out",n)))} for n in("symbols","paper")}
-json.dump({"pv":pv,"packs":sets,"parts":PARTS,**base,"looks":looks,"lookParts":packed,"full":full,"cfg":cfg,"usb":usb,"extra":extra,"fonts":fonts,"fontFiles":files,"names":names},open("/tmp/t.json","w"))
+json.dump({"pv":pv,"packs":sets,"parts":PARTS,**base,"looks":looks,"lookParts":packed,"full":full,"cfg":cfg,"usb":usb,"pops":ns["POPS"],"extra":extra,"fonts":fonts,"fontFiles":files,"names":names},open("/tmp/t.json","w"))
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/template.js"),"w").write("window.TEMPLATE="+open("/tmp/t.json").read()+";\n")
 print(len(base["img"]),list(base["lists"]),len(packed),{k:len(v) for k,v in files.items()})

@@ -408,6 +408,28 @@ def quick():
         for j in range(4): d.line((247+j,y+8+j,253-j,y+8+j),fill=INK)
     d.text((10,148),"Press Select to close.",font=F,fill=INK); return im
 save(quick(),"quick.bmp")
+# ---- Rockbox's questions and messages as small windows. Only the custom build of Rockbox draws them, and the editor packs these pictures
+# for it, so they stay out of the theme. Each has a part above the text, one line that is repeated, and a part below: see POPS.
+# picture: [rows above, rows below, columns before the one that is repeated (0: the width is fixed), left and top of the text, space right of it]
+POPS=dict(ask=[68,36,0,54,32,10],line=[68,32,0,54,32,10],say=[66,8,0,54,30,10],tray=[27,17,34,32,10,12])
+def popups():
+    out=os.path.join(RB,"../popups"); os.makedirs(out,exist_ok=True); fb=font("14-Adobe-Helvetica-Bold"); os.remove(os.path.join(RB,"fonts","14-Adobe-Helvetica-Bold.fnt")); BLUE=(0,0,192)
+    def bubble(d,x,y):
+        d.ellipse((x,y,x+29,y+26),fill=WH,outline=BK); d.polygon([(x+12,y+25),(x+20,y+25),(x+20,y+32)],fill=WH,outline=BK); d.line((x+13,y+25,x+19,y+25),fill=WH)
+    for k,w in(("ask",240),("line",240),("say",224)):
+        T,B=POPS[k][:2]; h=T+1+B; im=Image.new("RGB",(w,h),KEY); d=ImageDraw.Draw(im); raised(d,0,0,w-1,h-1); caption(d,3,3,w-4,20); captitle(d,8 if LOOK!="31" else 24,4,"iPod",fb,3,w-4)
+        if k=="say": bubble(d,12,30); d.rectangle((25,35,28,38),fill=BLUE); d.rectangle((24,41,28,50),fill=BLUE); d.rectangle((23,50,30,51),fill=BLUE)
+        else: bubble(d,12,32); d.arc((21,36,32,47),180,70,fill=BLUE,width=3); d.rectangle((25,46,28,49),fill=BLUE); d.rectangle((25,52,28,54),fill=BLUE)
+        if k=="ask":
+            d.rectangle((18,T+4,117,T+27),outline=INK)
+            for x,t in((19,"Yes  (Select)"),(124,"No  (any other)")): raised(d,x,T+5,x+97,T+26); d.text((x+(98-round(F.getlength(t)))//2,T+8),t,font=F,fill=INK)
+        if k=="line":
+            d.line((8,T+3,w-9,T+3),fill=SHADE); d.line((8,T+4,w-9,T+4),fill=HI); t="Any Other = No"; d.text((12,T+10),"SELECT = Yes",font=F,fill=INK); d.text((w-12-round(F.getlength(t)),T+10),t,font=F,fill=INK)
+        im.save(os.path.join(out,f"pop-{k}.bmp"))
+    T,B=POPS["tray"][:2]; h=T+1+B; im=Image.new("RGB",(68,h),KEY); d=ImageDraw.Draw(im); Y=(255,255,224); y=h-12          # the balloon over the clock
+    d.rounded_rectangle((0,0,67,y),5,fill=Y,outline=BK); d.polygon([(38,y),(50,y),(50,y+11)],fill=Y); d.line((38,y,50,y+11),fill=BK); d.line((50,y,50,y+11),fill=BK); d.line((39,y,49,y),fill=Y)
+    d.ellipse((9,9,24,24),fill=BLUE); d.rectangle((16,12,17,13),fill=WH); d.rectangle((16,15,17,21),fill=WH); im.save(os.path.join(out,"pop-tray.bmp"))
+popups()
 # Rockbox's own screens, such as the USB screen, wipe themselves back to the backdrop. So the paper of the lists is painted
 # on the backdrop (%VB) and not only over it. Without paper, the USB screen (21) gets a window instead.
 SCREEN="%?if(%cs, =, 21)<Connected to PC|%?if(%cs, =, 10)<Quick Screen|%?if(%cs, =, 3)<Recording| >>>"     # their title, where a list has its own

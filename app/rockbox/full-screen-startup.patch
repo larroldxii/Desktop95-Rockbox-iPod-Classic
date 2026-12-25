@@ -1,3 +1,15 @@
+diff --git a/apps/SOURCES b/apps/SOURCES
+index 2c002b51..a5f40ae3 100644
+--- a/apps/SOURCES
++++ b/apps/SOURCES
+@@ -93,6 +93,7 @@ gui/mask_select.c
+ gui/wps.c
+ gui/scrollbar.c
+ gui/splash.c
++gui/popups.c
+ gui/statusbar.c
+ gui/statusbar-skinned.c
+ #if (CONFIG_PLATFORM&PLATFORM_ANDROID)
 diff --git a/apps/bitmaps/native/SOURCES b/apps/bitmaps/native/SOURCES
 index c31f6605..01e3ade6 100644
 --- a/apps/bitmaps/native/SOURCES
@@ -984,6 +996,502 @@ vN-&IZTG6w3tb(nZF|n510h=)EgRBv5Fz)7$GGUg3%P{!a2hnz1Zv_57hdrBt
 literal 0
 HcmV?d00001
 
+diff --git a/apps/gui/list.c b/apps/gui/list.c
+index 6a8d5ef4..8f6b70e2 100644
+--- a/apps/gui/list.c
++++ b/apps/gui/list.c
+@@ -37,6 +37,7 @@
+ #include "sound.h"
+ #include "misc.h"
+ #include "talk.h"
++#include "popups.h"
+ #include "viewport.h"
+ #include "appevents.h"
+ #include "statusbar-skinned.h"
+@@ -223,6 +224,7 @@ int gui_list_get_item_offset(struct gui_synclist * gui_list,
+  */
+ void gui_synclist_draw(struct gui_synclist *gui_list)
+ {
++    popups_clean(); /* Desktop95 */
+     if (list_is_dirty(gui_list))
+     {
+         list_init_viewports(gui_list);
+diff --git a/apps/gui/popups.c b/apps/gui/popups.c
+new file mode 100644
+index 00000000..855a02af
+--- /dev/null
++++ b/apps/gui/popups.c
+@@ -0,0 +1,417 @@
++/***************************************************************************
++ *             __________               __   ___.
++ *   Open      \______   \ ____   ____ |  | _\_ |__   _______  ___
++ *   Source     |       _//  _ \_/ ___\|  |/ /| __ \ /  _ \  \/  /
++ *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
++ *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
++ *                     \/            \/     \/    \/            \/
++ *
++ * Added for Desktop95, December 2026: questions and messages as small windows.
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License
++ * as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version.
++ *
++ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
++ * KIND, either express or implied.
++ *
++ ****************************************************************************/
++
++/* A theme can bring pictures of the windows in /.rockbox/wps/<theme>/popups.d95.
++ * Without that file everything looks as it does in Rockbox. All numbers in it
++ * are 16 bit, little endian:
++ *   "D9" "5P", 1, kind of messages (0 Rockbox's own, 1 window, 2 balloon),
++ *   colors of a progress bar: trough, frame, blocks, 0
++ *   then the question, the message window and the balloon, each as
++ *   width (0: not there, and nothing follows), rows above the text, rows below
++ *   it, columns before the repeated one (0: the width is fixed), left and top
++ *   of the text, space right of it, color of the text
++ *   and the pixels: rows above, one row that is repeated, rows below. */
++
++#include "config.h"
++#include <stdio.h>
++#include <string.h>
++#include "system.h"
++#include "kernel.h"
++#include "file.h"
++#include "button.h"
++#include "font.h"
++#include "lang.h"
++#include "lcd.h"
++#include "misc.h"
++#include "rbpaths.h"
++#include "rbunicode.h"
++#include "screen_access.h"
++#include "settings.h"
++#include "skin_engine/skin_engine.h"
++#include "statusbar-skinned.h"
++#include "viewport.h"
++#include "popups.h"
++
++#define MAX_LINES    12
++#define MAX_PIXELS   60000
++#define TASKBAR_TOP  216 /* where the themes with these windows have it */
++#define BAR_HEIGHT   16
++#define BLOCK        9   /* a block of the progress bar and its gap */
++
++enum { ASK, SAY, TRAY, PIECES };
++
++struct piece
++{
++    uint16_t width, above, below, left, text_x, text_y, right, ink;
++    const fb_data *pixels;
++};
++
++struct text_line
++{
++    const char *str;
++    int len;
++};
++
++static fb_data file_data[MAX_PIXELS];
++static struct piece pieces[PIECES];
++static uint16_t header[8];
++static bool loaded = false;
++static bool open_question = false;  /* one is on the screen */
++static bool dirty = false;          /* a window reached over the list's area */
++
++/* what the last question covers */
++static fb_data under[LCD_WIDTH * TASKBAR_TOP];
++static struct viewport under_vp;
++static bool was_locked;   /* the lock screen came in between, so that is gone */
++
++/* a message that changes keeps its size, so that nothing of it stays behind */
++static int min_width, min_height;
++static long last_say;
++
++void popups_load(void)
++{
++    char path[MAX_PATH];
++    loaded = false;
++    snprintf(path, sizeof(path), WPS_DIR "/%s/popups.d95",
++             global_settings.sbs_file);
++    int fd = open(path, O_RDONLY);
++    if (fd < 0)
++        return;
++    int count = read(fd, file_data, sizeof(file_data)) / 2;
++    close(fd);
++
++    const uint16_t *data = (const uint16_t *)file_data;
++    if (count < 8 || memcmp(data, "D95P", 4) || data[2] != 1)
++        return;
++    memcpy(header, data, sizeof(header));
++    int at = 8;
++    for (int i = 0; i < PIECES; i++)
++    {
++        struct piece *p = &pieces[i];
++        p->width = 0;
++        if (at + 1 > count)
++            return;
++        if (data[at] == 0)
++        {
++            at++;
++            continue;
++        }
++        if (at + 8 > count)
++            return;
++        memcpy(p, data + at, 16);
++        at += 8;
++        p->pixels = file_data + at;
++        if (p->width > LCD_WIDTH || p->above + p->below >= TASKBAR_TOP ||
++            p->left >= p->width || p->text_x + p->right + 16 > LCD_WIDTH ||
++            (!p->left && p->text_x + p->right + 16 > p->width) ||
++            p->text_y > p->above)
++            return;
++        at += p->width * (p->above + 1 + p->below);
++        if (at > count)
++            return;
++    }
++    loaded = true;
++}
++
++/* Rows of a window: as they are, or with one column repeated */
++static void draw_rows(const struct piece *p, int from, int y, int rows, int width)
++{
++    int stride = STRIDE(SCREEN_MAIN, p->width, p->above + 1 + p->below);
++    if (!p->left)
++    {
++        lcd_bitmap_transparent_part(p->pixels, 0, from, stride, 0, y,
++                                    p->width, rows);
++        return;
++    }
++    int right = p->width - p->left - 1;
++    lcd_bitmap_transparent_part(p->pixels, 0, from, stride, 0, y, p->left, rows);
++    for (int x = p->left; x < width - right; x++)
++        lcd_bitmap_transparent_part(p->pixels, p->left, from, stride, x, y, 1, rows);
++    lcd_bitmap_transparent_part(p->pixels, p->left + 1, from, stride,
++                                width - right, y, right, rows);
++}
++
++/* Cuts text into lines, at spaces and after slashes where that is possible */
++static int wrap(struct text_line *lines, int n, int max, const char *str,
++                int width, int font, int *widest)
++{
++    while (*str && n < max)
++    {
++        const char *end = str, *brk = NULL;
++        int w = 0, brk_w = 0;
++        while (*end && *end != '\n')
++        {
++            int len = utf8seek((const unsigned char *)end, 1);
++            int cw = font_getstringnsize((const unsigned char *)end, len,
++                                         NULL, NULL, font);
++            if (*end == ' ')
++            {
++                brk = end;
++                brk_w = w;
++            }
++            if (w + cw > width && end > str)
++                break;
++            w += cw;
++            end += len;
++            if (end[-1] == '/' && *end)
++            {
++                brk = end;
++                brk_w = w;
++            }
++        }
++        if (*end && *end != '\n' && brk > str)
++        {
++            end = brk;
++            w = brk_w;
++        }
++        lines[n].str = str;
++        lines[n++].len = end - str;
++        *widest = MAX(*widest, w);
++        str = end;
++        if (*str == '\n')
++            str++;
++        else while (*str == ' ')
++            str++;
++    }
++    return n;
++}
++
++static void whole_screen(struct viewport *vp)
++{
++    vp->buffer = NULL;
++    vp->flags = VP_DEFAULT_FLAGS;
++    viewport_set_fullscreen(vp, SCREEN_MAIN);
++}
++
++/* total: a progress bar if it is more than 0 */
++static void draw_window(int which, const char *const *text, int count,
++                        int current, int total)
++{
++    const struct piece *p = &pieces[which];
++    struct text_line lines[MAX_LINES];
++    struct viewport user, vp;
++    int n = 0, widest = 0;
++    bool shown = viewportmanager_theme_shown(SCREEN_MAIN);
++
++    viewport_set_defaults(&user, SCREEN_MAIN);
++    whole_screen(&vp);
++    int line_h = font_get(vp.font)->height;
++    int bar = total > 0 ? BAR_HEIGHT + 6 : 0;
++    int room = (p->left ? LCD_WIDTH - 20 : p->width) - p->text_x - p->right;
++    int max = (TASKBAR_TOP - 4 - p->text_y - p->below - bar) / line_h;
++    max = MAX(1, MIN(max, MAX_LINES));
++    for (int i = 0; i < count; i++)
++        n = wrap(lines, n, max, text[i], room, vp.font, &widest);
++
++    int text_h = n * line_h;
++    int icon_h = p->above - p->text_y;
++    int text_y = p->text_y + (which != ASK && text_h < icon_h && !bar ?
++                              (icon_h - text_h) / 2 : 0);
++    int height = p->above + 1 + p->below;
++    /* the bar goes below the text and the icon */
++    int bar_y = MAX(text_y + text_h + 4, p->above);
++    height = MAX(height, (bar ? bar_y + bar : text_y + text_h + 2) + p->below);
++    int width = p->left ? p->text_x + widest + p->right : p->width;
++    width = MAX(width, p->width);
++
++    if (which != ASK)
++    {
++        if (TIME_AFTER(current_tick, last_say + HZ))
++            min_width = min_height = 0;
++        width = MAX(width, MIN(min_width, LCD_WIDTH - 8));
++        height = MAX(height, MIN(min_height, TASKBAR_TOP));
++        min_width = p->left ? width : 0;
++        min_height = height;
++        last_say = current_tick;
++    }
++
++    vp.width = width;
++    vp.height = height;
++    if (p->left)
++    {
++        vp.x = LCD_WIDTH - 7 - width;
++        vp.y = TASKBAR_TOP - 1 - height;
++    }
++    else
++    {
++        vp.x = (LCD_WIDTH - width) / 2;
++        vp.y = ((shown ? TASKBAR_TOP : LCD_HEIGHT) - height) / 2;
++    }
++    if (shown &&
++        (vp.x < user.x || vp.y < user.y || vp.x + width > user.x + user.width ||
++         vp.y + height > user.y + user.height))
++        dirty = true;
++
++    lcd_scroll_stop();
++    bool fresh = which == ASK && was_locked && shown;
++    if (fresh) /* the empty list is all there is behind the window */
++    {
++        struct viewport *old_vp = lcd_set_viewport(&user);
++        lcd_clear_viewport();
++        lcd_set_viewport(old_vp);
++    }
++    struct viewport *last_vp = lcd_set_viewport(&vp);
++    if (which == ASK && under_vp.width == 0 && !was_locked)
++    {
++        under_vp = vp;
++        for (int y = 0; y < height; y++)
++            memcpy(under + y * width, FBADDR(vp.x, vp.y + y),
++                   width * sizeof(fb_data));
++    }
++    draw_rows(p, 0, 0, p->above, width);
++    for (int y = p->above; y < height - p->below; y++)
++        draw_rows(p, p->above, y, 1, width);
++    draw_rows(p, p->above + 1, height - p->below, p->below, width);
++
++    vp.drawmode = DRMODE_FG;
++    vp.fg_pattern = p->ink;
++    for (int i = 0; i < n; i++)
++        lcd_putsxyf(p->text_x, text_y + i * line_h, "%.*s",
++                    lines[i].len, lines[i].str);
++    if (bar)
++    {
++        int w = width - 24;
++        int full = MIN(MAX(current, 0), total);
++        /* as many whole blocks as there is progress */
++        int blocks = (int)((long long)((w - 3) / BLOCK) * full / total);
++        vp.fg_pattern = header[5];
++        lcd_fillrect(12, bar_y, w, BAR_HEIGHT);
++        vp.fg_pattern = header[4];
++        lcd_fillrect(13, bar_y + 1, w - 2, BAR_HEIGHT - 2);
++        vp.fg_pattern = header[6];
++        for (int i = 0; i < blocks; i++)
++            lcd_fillrect(15 + i * BLOCK, bar_y + 3, BLOCK - 2, BAR_HEIGHT - 6);
++    }
++    vp.drawmode = DRMODE_SOLID;
++    if (fresh)
++        lcd_update();
++    else
++        lcd_update_viewport();
++    lcd_set_viewport(last_vp);
++}
++
++bool popups_say(const char *text, int current, int total)
++{
++    if (!loaded || !header[3])
++        return false;
++    int which = header[3] == 2 && total <= 0 ? TRAY : SAY;
++    if (!pieces[which].width)
++        return false;
++    if (*text)
++        draw_window(which, &text, 1, current, total);
++    return true;
++}
++
++static int get_lines(const struct text_message *message, const char **text)
++{
++    int n = MIN(message->nb_lines, MAX_LINES - 1);
++    for (int i = 0; i < n; i++)
++        text[i] = P2STR((const unsigned char *)message->message_lines[i]);
++    return n;
++}
++
++bool popups_can_ask(void)
++{
++    under_vp.width = 0;
++    was_locked = false;
++    return loaded && pieces[ASK].width;
++}
++
++void popups_ask(const struct text_message *message, enum yesno_res on_timeout,
++                int seconds)
++{
++    const char *text[MAX_LINES];
++    char left[32];
++#ifdef HAS_BUTTON_HOLD
++    if (button_hold()) /* the lock screen is there */
++    {
++        was_locked = true;
++        return;
++    }
++#endif
++    int n = get_lines(message, text);
++    if (on_timeout == YESNO_YES || on_timeout == YESNO_NO)
++    {
++        snprintf(left, sizeof(left), "%s (%02d)",
++                 str(on_timeout == YESNO_YES ? LANG_SET_BOOL_YES :
++                     LANG_SET_BOOL_NO), MAX(0, seconds));
++        text[n++] = left;
++    }
++    open_question = true;
++    draw_window(ASK, text, n, 0, 0);
++}
++
++/* Brings back what was there before the question */
++static void take_away(void)
++{
++    if (under_vp.width && !was_locked)
++    {
++        struct viewport *last_vp = lcd_set_viewport(&under_vp);
++        lcd_bitmap(under, 0, 0, under_vp.width, under_vp.height);
++        lcd_update_viewport();
++        lcd_set_viewport(last_vp);
++    }
++    under_vp.width = 0;
++}
++
++bool popups_answered(const struct text_message *message)
++{
++    const char *text[MAX_LINES];
++    if (!loaded || !header[3])
++        return false;
++    if (was_locked)
++    {
++        open_question = false;
++        dirty = true;
++        popups_clean();
++    }
++    else
++        take_away();
++    int n = get_lines(message, text);
++    draw_window(header[3] == 2 ? TRAY : SAY, text, n, 0, 0);
++    return true;
++}
++
++bool popups_question_open(void)
++{
++    return open_question;
++}
++
++void popups_question_closed(void)
++{
++    take_away();
++    open_question = dirty = false;
++}
++
++void popups_clean(void)
++{
++    if (!dirty)
++        return;
++    dirty = false;
++    if (!viewportmanager_theme_shown(SCREEN_MAIN))
++        return;
++    struct viewport vp;
++    whole_screen(&vp);
++    struct viewport *last_vp = lcd_set_viewport(&vp);
++    lcd_clear_viewport();
++    lcd_set_viewport(last_vp);
++    skin_request_full_update(CUSTOM_STATUSBAR);
++    sb_skin_update(SCREEN_MAIN, true);
++}
+diff --git a/apps/gui/popups.h b/apps/gui/popups.h
+new file mode 100644
+index 00000000..ad6d2fb6
+--- /dev/null
++++ b/apps/gui/popups.h
+@@ -0,0 +1,26 @@
++/* Added for Desktop95, December 2026: questions and messages as small windows.
++ * GPL version 2 or later, like the rest of Rockbox. See popups.c. */
++#ifndef _GUI_POPUPS_H_
++#define _GUI_POPUPS_H_
++
++#include <stdbool.h>
++#include "yesno.h"
++
++/* Reads the pictures of the theme in use, if it has them */
++void popups_load(void);
++/* Shows a message, with a progress bar if total is more than 0. False: the
++ * theme has no window for it, and nothing was drawn. */
++bool popups_say(const char *text, int current, int total);
++/* Whether the theme has a window for questions. To be called once for each. */
++bool popups_can_ask(void);
++void popups_ask(const struct text_message *message, enum yesno_res on_timeout,
++                int seconds);
++/* Shows what comes after the answer. False: nothing was drawn. */
++bool popups_answered(const struct text_message *message);
++/* While a question is there, the theme must not draw over it */
++bool popups_question_open(void);
++void popups_question_closed(void);
++/* Draws the screen again if a message covered more than the list */
++void popups_clean(void);
++
++#endif
+diff --git a/apps/gui/skin_engine/skin_engine.c b/apps/gui/skin_engine/skin_engine.c
+index f54d1bc7..8e1f9cc2 100644
+--- a/apps/gui/skin_engine/skin_engine.c
++++ b/apps/gui/skin_engine/skin_engine.c
+@@ -36,6 +36,7 @@
+ #endif
+ #include "gui/list.h"
+ #include "skin_engine.h"
++#include "popups.h"
+ #include "skin_buffer.h"
+ #include "statusbar-skinned.h"
+ #include "wps_internals.h"
+@@ -175,6 +176,8 @@ void settings_apply_skins(void)
+     int i;
+     char filename[MAX_PATH];
+ 
++    popups_load(); /* Desktop95: windows for questions and messages */
++
+     if (audio_status() & AUDIO_STATUS_PLAY)
+         audio_stop();
+ 
 diff --git a/apps/gui/skin_engine/skin_tokens.c b/apps/gui/skin_engine/skin_tokens.c
 index e44544a2..7088f8a0 100644
 --- a/apps/gui/skin_engine/skin_tokens.c
@@ -1001,11 +1509,80 @@ index e44544a2..7088f8a0 100644
  #endif
  
  #if (CONFIG_LED == LED_VIRTUAL) || defined(HAVE_REMOTE_LCD)
+diff --git a/apps/gui/splash.c b/apps/gui/splash.c
+index c9700563..d97fc5da 100644
+--- a/apps/gui/splash.c
++++ b/apps/gui/splash.c
+@@ -34,6 +34,7 @@
+ #include "font.h"
+ #ifndef BOOTLOADER
+ #include "misc.h" /* get_current_activity */
++#include "popups.h"
+ #endif
+ 
+ static long progress_next_tick = 0;
+@@ -211,6 +212,16 @@ static bool splash_internal(struct screen * screen, const char *fmt, va_list ap,
+     return true; /* needs update */
+ }
+ 
++#ifndef BOOTLOADER
++/* Desktop95: a theme can have a window for messages */
++static bool in_window(const char *fmt, va_list ap, int current, int total)
++{
++    char text[MAXBUFFER];
++    vsnprintf(text, sizeof(text), fmt, ap);
++    return popups_say(text, current, total);
++}
++#endif
++
+ void splashf(int ticks, const char *fmt, ...)
+ {
+     va_list ap;
+@@ -218,6 +229,17 @@ void splashf(int ticks, const char *fmt, ...)
+     /* If fmt is a lang ID then get the corresponding string (which
+        still might contain % place holders). */
+     fmt = P2STR((unsigned char *)fmt);
++#ifndef BOOTLOADER
++    va_start(ap, fmt);
++    bool drawn = in_window(fmt, ap, 0, 0);
++    va_end(ap);
++    if (drawn)
++    {
++        if (ticks)
++            sleep(ticks);
++        return;
++    }
++#endif
+     FOR_NB_SCREENS(i)
+     {
+         struct screen * screen = &(screens[i]);
+@@ -275,6 +297,13 @@ void splash_progress(int current, int total, const char *fmt, ...)
+     /* If fmt is a lang ID then get the corresponding string (which
+        still might contain % place holders). */
+     fmt = P2STR((unsigned char *)fmt);
++#ifndef BOOTLOADER
++    va_start(ap, fmt);
++    bool drawn = in_window(fmt, ap, current, MAX(total, 1));
++    va_end(ap);
++    if (drawn)
++        return;
++#endif
+     FOR_NB_SCREENS(i)
+     {
+         struct screen * screen = &(screens[i]);
 diff --git a/apps/gui/statusbar-skinned.c b/apps/gui/statusbar-skinned.c
-index 52fc17de..563fe983 100644
+index 52fc17de..1d41760e 100644
 --- a/apps/gui/statusbar-skinned.c
 +++ b/apps/gui/statusbar-skinned.c
-@@ -112,6 +112,9 @@ void sb_process(enum screen_type screen, struct wps_data *data, bool preprocess)
+@@ -31,6 +31,7 @@
+ #include "skin_buffer.h"
+ #include "skin_engine/skin_engine.h"
+ #include "skin_engine/wps_internals.h"
++#include "popups.h"
+ #include "viewport.h"
+ #include "statusbar.h"
+ #include "statusbar-skinned.h"
+@@ -112,6 +113,9 @@ void sb_process(enum screen_type screen, struct wps_data *data, bool preprocess)
  
  static OFFSETTYPE(char*) infovp_label[NB_SCREENS];
  static OFFSETTYPE(char*) oldinfovp_label[NB_SCREENS];
@@ -1015,7 +1592,7 @@ index 52fc17de..563fe983 100644
  void sb_set_info_vp(enum screen_type screen, OFFSETTYPE(char*) label)
  {
      infovp_label[screen] = label;
-@@ -129,8 +132,11 @@ struct viewport *sb_skin_get_info_vp(enum screen_type screen)
+@@ -129,8 +133,11 @@ struct viewport *sb_skin_get_info_vp(enum screen_type screen)
      {
          /* UI viewport changed, so force a redraw */
          oldinfovp_label[screen] = infovp_label[screen];
@@ -1029,7 +1606,7 @@ index 52fc17de..563fe983 100644
      }
      if (infovp_label[screen] == VP_DEFAULT_LABEL)
          label = VP_DEFAULT_LABEL_STRING;
-@@ -170,7 +176,21 @@ void sb_skin_update(enum screen_type screen, bool force)
+@@ -170,7 +177,27 @@ void sb_skin_update(enum screen_type screen, bool force)
      int i = screen;
      if (!data->wps_loaded)
          return;
@@ -1048,11 +1625,17 @@ index 52fc17de..563fe983 100644
 +        send_event(GUI_EVENT_THEME_CHANGED, NULL); /* where lists go */
 +    }
 +#endif
++    /* what the switch changes takes more than one update */
++    static long settled = 0;
++    if (hold_moved)
++        settled = current_tick + HZ;
++    if (popups_question_open() && TIME_AFTER(current_tick, settled))
++        return;
 +    if (hold_moved || TIME_AFTER(current_tick, next_update[i]) || force || force_waiting)
      {
          force_waiting = false;
  #if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
-@@ -183,6 +203,7 @@ void sb_skin_update(enum screen_type screen, bool force)
+@@ -183,6 +210,7 @@ void sb_skin_update(enum screen_type screen, bool force)
                  skin_request_full_update(CUSTOM_STATUSBAR);
              skin_update(CUSTOM_STATUSBAR, screen, SKIN_REFRESH_NON_STATIC);
          }
@@ -1060,6 +1643,100 @@ index 52fc17de..563fe983 100644
          next_update[i] = current_tick + update_delay; /* don't update too often */
      }
  }
+diff --git a/apps/gui/viewport.c b/apps/gui/viewport.c
+index cf81f7d0..f0b9237f 100644
+--- a/apps/gui/viewport.c
++++ b/apps/gui/viewport.c
+@@ -204,6 +204,11 @@ static bool is_theme_enabled(enum screen_type screen)
+     return theme_stack[screen][top].enabled;
+ }
+ 
++bool viewportmanager_theme_shown(enum screen_type screen)
++{
++    return is_theme_enabled(screen);
++}
++
+ int viewport_get_nb_lines(const struct viewport *vp)
+ {
+     return vp->height/font_get(vp->font)->height;
+diff --git a/apps/gui/viewport.h b/apps/gui/viewport.h
+index c57a58b2..ac1b6865 100644
+--- a/apps/gui/viewport.h
++++ b/apps/gui/viewport.h
+@@ -58,6 +58,8 @@ void viewportmanager_theme_enable(enum screen_type screen, bool enable,
+  * currently enabled (i,e the undo doing nothing).
+  * Should almost always be set to false except coming out of fully skinned screens */
+ void viewportmanager_theme_undo(enum screen_type screen, bool force_redraw);
++/* Desktop95: whether the theme is there right now */
++bool viewportmanager_theme_shown(enum screen_type screen);
+ 
+ /* call this when a theme changed */
+ void viewportmanager_theme_changed(const int);
+diff --git a/apps/gui/yesno.c b/apps/gui/yesno.c
+index 7232b315..9f5ab0dc 100644
+--- a/apps/gui/yesno.c
++++ b/apps/gui/yesno.c
+@@ -31,6 +31,7 @@
+ #include "appevents.h"
+ #include "splash.h"
+ #include "backlight.h"
++#include "popups.h"
+ 
+ struct gui_yesno
+ {
+@@ -41,6 +42,7 @@ struct gui_yesno
+     /* timeout data */
+     long end_tick;
+     enum yesno_res tmo_default_res;
++    bool in_window; /* Desktop95: the theme has a window for questions */
+ };
+ 
+ static void talk_text_message(const struct text_message * message, bool enqueue)
+@@ -83,6 +85,11 @@ static void gui_yesno_draw(struct gui_yesno * yn)
+     enum yesno_res def_res = yn->tmo_default_res;
+     const struct text_message *main_message = yn->main_message;
+     int line_shift = 0;
++    if (yn->in_window)
++    {
++        popups_ask(main_message, def_res, (yn->end_tick - current_tick) / HZ);
++        return;
++    }
+     struct viewport *last_vp = display->set_viewport_ex(vp, VP_FLAG_VP_SET_CLEAN);
+ 
+     /* do our own clear to avoid stopping scrolling */
+@@ -181,6 +188,8 @@ static void gui_yesno_draw_result(struct gui_yesno * yn, const struct text_messa
+ {
+     struct viewport *vp = &yn->vp;
+     struct screen * display=yn->display;
++    if (yn->in_window && popups_answered(message))
++        return;
+     struct viewport *last_vp = display->set_viewport_ex(vp, VP_FLAG_VP_SET_CLEAN);
+ 
+     display->clear_viewport();
+@@ -241,7 +250,15 @@ enum yesno_res gui_syncyesno_run_w_tmo(int ticks, enum yesno_res tmo_default_res
+         yn[i].main_message=main_message;
+         yn[i].display=&screens[i];
+         screens[i].scroll_stop();
++        bool shown = viewportmanager_theme_shown(i);
+         viewportmanager_theme_enable(i, true, &(yn[i].vp));
++        yn[i].in_window = i == SCREEN_MAIN && popups_can_ask();
++        if (yn[i].in_window && !shown)
++        {   /* the list stays behind the window, but no other screen does */
++            struct viewport *last_vp = screens[i].set_viewport(&(yn[i].vp));
++            screens[i].clear_viewport();
++            screens[i].set_viewport(last_vp);
++        }
+         yn[i].vp_lines = viewport_get_nb_lines(&(yn[i].vp));
+     }
+ 
+@@ -348,6 +365,7 @@ exit:
+         }
+     }
+ 
++    popups_question_closed();
+     FOR_NB_SCREENS(i)
+     {
+         screens[i].scroll_stop_viewport(&(yn[i].vp));
 diff --git a/apps/main.c b/apps/main.c
 index 454ff907..9d7f203d 100644
 --- a/apps/main.c
