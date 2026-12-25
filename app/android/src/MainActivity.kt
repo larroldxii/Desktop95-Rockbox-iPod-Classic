@@ -105,12 +105,13 @@ class MainActivity : Activity() {
                 start(id, intent, ZIP)
             }
             "startup" -> {
-                val startup = Startup(store(q))
-                val kept = startup.kept()?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
-                done(id, JSONObject().put("now", Base64.encodeToString(startup.now(), Base64.NO_WRAP)).put("kept", kept ?: JSONObject.NULL))
+                val startup = startup(q)
+                val now = startup.now()
+                val text = { data: ByteArray -> Base64.encodeToString(data, Base64.NO_WRAP) }
+                done(id, JSONObject().put("now", text(now)).put("kept", startup.kept()?.let(text) ?: JSONObject.NULL).put("full", text(startup.full(now))))
             }
             "keep-startup" -> {
-                Startup(store(q)).write(Base64.decode(q.getString("data"), Base64.DEFAULT))
+                startup(q).write(Base64.decode(q.getString("data"), Base64.DEFAULT))
                 done(id, true)
             }
             "fetch" -> done(id, Base64.encodeToString(Link.fetch(q.getString("url")), Base64.NO_WRAP))
@@ -149,6 +150,8 @@ class MainActivity : Activity() {
     }
 
     private fun store(q: JSONObject) = SafStore(contentResolver, Uri.parse(q.getString("dev")))
+
+    private fun startup(q: JSONObject) = Startup(store(q)) { model -> assets.open("startup/$model.ipod").use { it.readBytes() } }
 
     private fun themes(q: JSONObject) = Themes(store(q))
 

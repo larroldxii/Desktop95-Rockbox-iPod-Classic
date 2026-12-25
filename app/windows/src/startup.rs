@@ -1,6 +1,9 @@
 //! The picture Rockbox shows while it starts. It is part of Rockbox's program file, .rockbox/rockbox.ipod.
 //!
 //! The editor swaps the picture; this file makes sure that nothing else can change, and keeps a copy of the original.
+//!
+//! Rockbox's own picture is a strip. For one that fills the screen, the app brings its own builds of Rockbox 4.0
+//! (see rockbox/README.md), which take the place of the program file as a whole. The official one stays on the iPod.
 
 use crate::store::{told, write_file, Bytes, Error};
 use serde::Serialize;
@@ -9,8 +12,11 @@ use std::path::Path;
 
 const PROGRAM: &str = "rockbox.ipod";
 const ORIGINAL: &str = "Desktop95-startup-original.ipod";
-/// 320 x 98 pixels of two bytes.
-const PICTURE: usize = 320 * 98 * 2;
+/// 320 x 98 pixels of two bytes, and the whole screen.
+const STRIP: usize = 320 * 98 * 2;
+const SCREEN: usize = 320 * 240 * 2;
+/// The version the full-screen builds are made from. Its other files, such as the codecs, stay as they are.
+const VERSION: &str = "4.0";
 /// A 4-byte checksum and a 4-letter model name come before the program.
 const HEADER: usize = 8;
 
@@ -18,10 +24,21 @@ const HEADER: usize = 8;
 pub struct Startup {
     now: Bytes,
     kept: Option<Bytes>,
+    /// The build with a full-screen picture for this iPod.
+    full: Bytes,
+}
+
+fn full_build(program: &[u8]) -> &'static [u8] {
+    match &program[4..HEADER] {
+        b"ip6g" => include_bytes!("../../core/startup/ip6g.ipod"),
+        _ => include_bytes!("../../core/startup/ipvd.ipod"),
+    }
 }
 
 pub fn read(rb: &Path) -> Result<Startup, Error> {
-    Ok(Startup { now: Bytes(program(rb)?), kept: fs::read(rb.join(ORIGINAL)).ok().map(Bytes) })
+    let now = program(rb)?;
+    let full = Bytes(full_build(&now).to_vec());
+    Ok(Startup { now: Bytes(now), kept: fs::read(rb.join(ORIGINAL)).ok().map(Bytes), full })
 }
 
 fn program(rb: &Path) -> Result<Vec<u8>, Error> {
@@ -45,25 +62,46 @@ fn sound(data: &[u8]) -> bool {
 }
 
 /// Whether two program files are the same apart from one picture.
-fn same_program(a: &[u8], b: &[u8]) -> bool {
+fn same_program(a: &[u8], b: &[u8], picture: usize) -> bool {
     if a.len() != b.len() || a[4..HEADER] != b[4..HEADER] {
         return false;
     }
     let differs = |i: &usize| a[*i] != b[*i];
     match ((HEADER..a.len()).find(differs), (HEADER..a.len()).rfind(differs)) {
-        (Some(first), Some(last)) => last - first < PICTURE,
+        (Some(first), Some(last)) => last - first < picture,
         _ => true,
     }
 }
 
+/// Whether the Rockbox on the iPod is the version that the full-screen builds fit.
+fn right_version(rb: &Path) -> bool {
+    let info = fs::read_to_string(rb.join("rockbox-info.txt")).unwrap_or_default();
+    let version = info.lines().find_map(|line| line.strip_prefix("Version:")).unwrap_or_default().trim();
+    let rest = version.trim_start_matches('v').strip_prefix(VERSION);
+    rest.is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
+}
+
 pub fn write(rb: &Path, data: &[u8]) -> Result<(), Error> {
     let now = program(rb)?;
-    if !sound(data) || !same_program(&now, data) {
+    let original = rb.join(ORIGINAL);
+    let kept = fs::read(&original).ok().filter(|kept| sound(kept));
+    let full = full_build(&now);
+    let (was_full, to_full) = (same_program(full, &now, SCREEN), same_program(full, data, SCREEN));
+    let known = if to_full {
+        true
+    } else if was_full {
+        kept.as_ref().is_some_and(|kept| same_program(kept, data, STRIP))
+    } else {
+        same_program(&now, data, STRIP)
+    };
+    if !sound(data) || !known {
         return told("The changed program file didn't pass the check, so nothing was changed.");
     }
-    let original = rb.join(ORIGINAL);
-    // A copy from another Rockbox version is of no use any more.
-    if !fs::read(&original).is_ok_and(|kept| sound(&kept) && same_program(&kept, &now)) {
+    if to_full && !was_full && !right_version(rb) {
+        return told("A full-screen picture needs Rockbox 4.0, and this iPod has another version. Update Rockbox first, or choose Strip.");
+    }
+    // A copy from another Rockbox version is of no use any more. The app's own build never counts as an original.
+    if !was_full && !kept.is_some_and(|kept| same_program(&kept, &now, STRIP)) {
         checked_write(&original, &now)?;
     }
     // Complete and checked before it takes the old one's place, so a pulled cable can't leave half a program.
@@ -100,6 +138,42 @@ mod tests {
     }
 
     #[test]
+    fn full_screen_builds_go_on_and_off() {
+        for (model, start) in [(b"ip6g", 71), (b"ipvd", 5)] {
+            let rb = std::env::temp_dir().join(format!("d95-full-{start}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&rb);
+            fs::create_dir_all(&rb).unwrap();
+            let official = build(model, start, 1);
+            fs::write(rb.join(PROGRAM), &official).unwrap();
+            let full = read(&rb).unwrap().full.0;
+            assert!(sound(&full) && full[4..8] == model[..]);
+            let mine = painted(&full, 300_000, SCREEN);
+
+            for other in ["", "Version: 3.15", "Version: 4.0.1", "Version: 4.01", "Version: abc123-261224"] {
+                fs::write(rb.join("rockbox-info.txt"), other).unwrap();
+                assert!(write(&rb, &mine).is_err(), "{other}");
+            }
+            assert_eq!(fs::read(rb.join(PROGRAM)).unwrap(), official);
+            fs::write(rb.join("rockbox-info.txt"), "Target: ipod\nVersion: 4.0\nBinary: rockbox.ipod\n").unwrap();
+            assert!(write(&rb, &painted(&full, 300_000, SCREEN + 1)).is_err());
+
+            let strip = painted(&official, 1000, STRIP);
+            for next in [&mine, &full, &strip, &mine, &official] {
+                write(&rb, next).unwrap();
+                assert_eq!(&fs::read(rb.join(PROGRAM)).unwrap(), next);
+                assert_eq!(fs::read(rb.join(ORIGINAL)).unwrap(), official);
+            }
+
+            // Without the original there is nothing safe to go back to.
+            write(&rb, &mine).unwrap();
+            fs::remove_file(rb.join(ORIGINAL)).unwrap();
+            assert!(write(&rb, &official).is_err());
+            write(&rb, &full).unwrap();
+            assert!(!rb.join(ORIGINAL).exists());
+        }
+    }
+
+    #[test]
     fn only_a_picture_may_change_and_the_original_is_kept() {
         for (model, start) in [(b"ip6g", 71), (b"ipvd", 5)] {
             let rb = std::env::temp_dir().join(format!("d95-startup-{start}-{}", std::process::id()));
@@ -109,19 +183,19 @@ mod tests {
             let first = build(model, start, 1);
             fs::write(rb.join(PROGRAM), &first).unwrap();
 
-            let mut bad_sum = painted(&first, 1000, PICTURE);
+            let mut bad_sum = painted(&first, 1000, STRIP);
             bad_sum[0] ^= 1;
             let shorter = &first[..first.len() - 1];
-            for bad in [&painted(&first, 1000, PICTURE + 1)[..], &bad_sum, shorter, &build(b"nano", 4, 1), b""] {
+            for bad in [&painted(&first, 1000, STRIP + 1)[..], &bad_sum, shorter, &build(b"nano", 4, 1), b""] {
                 assert!(write(&rb, bad).is_err());
             }
             assert_eq!(fs::read(rb.join(PROGRAM)).unwrap(), first);
 
-            let mine = painted(&first, 1000, PICTURE);
+            let mine = painted(&first, 1000, STRIP);
             write(&rb, &mine).unwrap();
             assert_eq!(fs::read(rb.join(PROGRAM)).unwrap(), mine);
             assert_eq!(read(&rb).unwrap().kept.unwrap().0, first);
-            write(&rb, &painted(&first, 1000, PICTURE - 4)).unwrap();
+            write(&rb, &painted(&first, 1000, STRIP - 4)).unwrap();
             assert_eq!(fs::read(rb.join(ORIGINAL)).unwrap(), first);
             write(&rb, &first).unwrap();
             assert_eq!(fs::read(rb.join(PROGRAM)).unwrap(), first);
@@ -129,7 +203,7 @@ mod tests {
 
             let update = build(model, start, 2);
             fs::write(rb.join(PROGRAM), &update).unwrap();
-            write(&rb, &painted(&update, 500, PICTURE)).unwrap();
+            write(&rb, &painted(&update, 500, STRIP)).unwrap();
             assert_eq!(fs::read(rb.join(ORIGINAL)).unwrap(), update);
         }
     }

@@ -11,19 +11,28 @@ In the apps you can change the wallpaper, icons, icon names, highlight color and
 
 ## Startup screen
 
-The apps can also replace the logo Rockbox shows while it starts, with one of three designs or a picture of your own.
+The apps can also replace the logo Rockbox shows while it starts, with one of three designs or a picture of your own. It comes in two sizes.
 
-![Startup screens](screenshots/startup-screens.png)
+**Full screen** needs Rockbox 4.0 on the iPod. The app swaps Rockbox's program file, `.rockbox/rockbox.ipod`, for a [custom build of Rockbox 4.0](app/rockbox/README.md) that comes with it. Only the startup picture and the version name differ from normal Rockbox 4.0. **This custom build has been tested in simulators only, not yet on a real iPod.**
 
-The logo is part of Rockbox's program file, `.rockbox/rockbox.ipod`. The app changes only that picture and the file's checksum, and checks the result before it replaces the file. The bootloader isn't touched. The original stays on the iPod as `Desktop95-startup-original.ipod`, and "Use Rockbox logo" brings it back. Copy `rockbox.ipod` to your computer before the first change: if Rockbox ever doesn't start, put that copy back. Updating Rockbox brings back its own logo.
+![Full-screen startup](screenshots/startup-full-screen.png)
+
+**Strip** keeps your own Rockbox and changes only the logo inside that file, and its checksum.
+
+![Startup strips](screenshots/startup-screens.png)
+
+The app checks the result before it replaces the file, and the bootloader isn't touched. The original stays on the iPod as `Desktop95-startup-original.ipod`, and "Use Rockbox logo" brings it back. Copy `rockbox.ipod` to your computer before the first change. Updating Rockbox brings back its own logo.
+
+If the iPod doesn't start: hold Menu and Select until it restarts, then hold Select and Play for disk mode. Connect it, open the hidden `.rockbox` folder, delete `rockbox.ipod`, and rename `Desktop95-startup-original.ipod` to `rockbox.ipod`.
 
 ## Download
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-1.6.1-Setup.exe) (1.6.1): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-1.6.1.exe) (1.6.1): just run it.
-- [Android app](downloads/Desktop95-1.6.1.apk) (1.6.1)
+- [Windows setup](downloads/Desktop95-1.7.0-Setup.exe) (1.7.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-1.7.0.exe) (1.7.0): just run it.
+- [Android app](downloads/Desktop95-1.7.0.apk) (1.7.0)
+- [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 
 The iPod needs Rockbox installed first. The apps come from an unknown publisher as far as Windows and Android can tell, so both may warn before running them.
@@ -38,6 +47,7 @@ Tested in the Rockbox 4.0 simulators of both iPods (targets `ipod6g` and `ipodvi
 - `styles/lists/lists.py`, `styles/players/players.py`: the extra list and CD Player styles.
 - `styles/startup/startup.py`: the startup pictures.
 - `app/core/`: the editor (HTML and JavaScript), shared by both apps. `template.js` is generated.
+- `app/rockbox/`: the change to Rockbox 4.0 for full-screen startup pictures, and its build script. The two builds are in `app/core/startup/`.
 - `app/windows/`: the Windows app. `app/android/`: the Android app.
 
 ## Building
@@ -55,9 +65,10 @@ KOTLIN_HOME=... KEYSTORE_PASSWORD=... sh app/android/build.sh /full/path/key.jks
 ```
 
 - The Windows app is cross-compiled from Linux. `cargo test` in `app/windows` covers the saving, preset, link and startup rules.
+- The custom Rockbox builds are included. To rebuild them, see [app/rockbox/README.md](app/rockbox/README.md), then run `gen.py` again.
 - Use Kotlin 1.9.25: the 2.x library doesn't work with the dex tool used here.
 - The APK signing key is not in this repository. Phones only accept an update signed with the same key, and `versionCode` has to go up each release.
 
 ## License
 
-The project's own code, including the artwork it draws, is under the [MIT license](LICENSE). Fonts and other parts made by others keep their own licenses, listed in [NOTICE.md](NOTICE.md).
+The project's own code, including the artwork it draws, is under the [MIT license](LICENSE). The custom Rockbox builds are under the [GNU GPL, version 2 or later](licenses/Rockbox-GPL-2.0.txt). Fonts and other parts made by others keep their own licenses, listed in [NOTICE.md](NOTICE.md).

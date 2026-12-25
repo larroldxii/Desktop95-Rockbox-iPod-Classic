@@ -14,6 +14,7 @@ canvas{display:block}
 #cv.drag{cursor:grab}#cv.drag:active{cursor:grabbing}
 button,select,input{font:inherit;color:inherit}
 .seg{display:flex;gap:2px;padding:4px;border-radius:12px;background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.seg.wide{margin-bottom:10px}.seg.wide button{flex:1}
 .seg button{border:0;background:none;border-radius:9px;min-height:36px;padding:0 18px;font-weight:500;color:var(--dim);cursor:pointer}
 .seg [aria-pressed=true]{background:var(--sel);color:var(--ink);box-shadow:0 1px 3px #0003}
 #status{color:var(--dim);min-height:1.5em;text-align:center;overflow-wrap:anywhere}

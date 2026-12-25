@@ -28,12 +28,14 @@
       </div>
       <div class="pick" id="plain-tools" role="group" aria-label="Desktop color"></div>
       <h2 class="next">Startup screen</h2><p class="hint">The picture you see while Rockbox starts. It belongs to the iPod, so every theme shares it.</p>
+      <div class="seg wide" id="boot-size" role="group" aria-label="Size"><button data-full="1" aria-pressed="true">Full screen</button><button data-full="" aria-pressed="false">Strip</button></div>
+      <p class="hint" id="boot-note"></p>
       <div id="boots" class="styles" role="group" aria-label="Startup screen"></div>
       <div class="row"><button class="b" id="pick-boot">Choose picture</button><button class="b" id="link-boot">Paste image link</button></div>
       <label class="s" id="boot-tools" hidden>Position <input type="range" id="boot-pos" min="0" max="100" value="50"></label>
       <p id="boot-err" class="err" role="alert" hidden></p>
       <div class="row wide"><button class="b" id="boot-undo">Use Rockbox logo</button><button class="b go" id="boot-save">Put on iPod</button></div>
-      <p class="hint">Updating Rockbox brings its own logo back. Then put yours on again.</p>
+      <p class="hint">Use Rockbox logo puts the original Rockbox program back. Updating Rockbox does that too, and then you can put your picture on again.</p>
     </div>
     <div class="panel" role="tabpanel" id="p-icons" aria-labelledby="t-icons" hidden><h2>Icons</h2><p class="hint">Use a picture or an image link for any icon, and type the name you want under it.</p><ul id="icons"></ul></div>
     <div class="panel" role="tabpanel" id="p-list" aria-labelledby="t-list" hidden><h2>List style</h2><p class="hint">How songs, albums and settings are listed on the iPod.</p><div id="lists" class="styles" role="group" aria-label="List style"></div>
