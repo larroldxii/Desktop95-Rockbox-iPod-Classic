@@ -39,7 +39,7 @@ def grad(d,x0,y0,x1,y1):
 def theme(name,label,frame,holes,area,row,title,paper,fonts=(),extra="",more=None):
     """frame: full-screen picture (pink = see through). area: x,y,w,h of the list. paper: colour behind rows, None = wallpaper"""
     rowvps=rows(area[2],**row); small_icons=row.get("icon",True); fontlines="".join(f"%Fl({n},{f}.fnt)\n" for n,f in fonts); face={2:"15-Adobe-Helvetica",**dict(fonts)}
-    tx,ty,tw_,th_=title["at"]; tb=title.get("bg"); titlevp=f"%Vl(t,{tx},{ty},{tw_},{th_},{title['f']})"+(f"\n{on(tb,title['fg'])}" if tb else f"%Vf({title['fg']})\n")+f"%s{title.get('pre','')}%?Lt<%Lt| >{title.get('post','').replace('>','%>')}\n"
+    tx,ty,tw_,th_=title["at"]; tb=title.get("bg"); titlevp=f"%Vl(t,{tx},{ty},{tw_},{th_},{title['f']})"+(f"\n{on(tb,title['fg'])}" if tb else f"%Vf({title['fg']})\n")+f"%s{title.get('pre','')}%?Lt<%Lt|{'  ' if not paper else ''}{ns['SCREEN']}>{title.get('post','').replace('>','%>')}\n"
     META[name]=m=dict(label=label,area=area,paper=paper and "%02X%02X%02X"%paper,row={**row,"font":face[row.get("f",2)]},title={**title,"font":face[title["f"]]},frame=[],fonts=[f for _,f in fonts],**(more or {}))
     d=os.path.join(OUT,"wps",name); shutil.copytree(os.path.join(BASE,"wps/Desktop95"),d)
     sv=lambda im,n: im.convert("RGB").point(LUT).save(os.path.join(d,n+".bmp"),"BMP")
@@ -61,14 +61,12 @@ def theme(name,label,frame,holes,area,row,title,paper,fonts=(),extra="",more=Non
         for k in KIND:
             for p,bg in(("s",paper or KEY),("S",tuple(bytes.fromhex("000080")))):
                 i=small(k,p=="S" or not paper); o=Image.new("RGB",(16,16),bg); o.paste(i,(0,0),mask(i)); sv(o,("row-" if p=="s" else "sel-")+k); L+=f"%xl({p}-{k},{'row-' if p=='s' else 'sel-'}{k}.bmp,0,0)\n"
-    ax,ay,aw,ah=area; P=""; row=row["h"]
-    if paper:
-        # The first row paints the paper below itself. Only the first: Rockbox doesn't clip to the screen, so a lower row would run past it.
-        P=f"%Vl(row,0,0,{aw},{ah},2)\n%?if(%LR, =, 1)<%dr(0,0,{aw},{ah},{'%02X%02X%02X'%paper})>\n"
+    ax,ay,aw,ah=area; row=row["h"]
     s=open(os.path.join(BASE,"wps/Desktop95.sbs")).read()
     s=s.replace("%xl(B,battery",fontlines+L+"%xl(B,battery").replace("000080",HL).replace("%VI(list)%Lb(row,320,15)%Vd(t)",f"%VI(list)%Lb(row,{aw},{row}){'%Vd(frame)' if frame else ''}%Vd(t)")
-    s=re.sub(r"%Vi\(list,.*\n",f"%Vi(list,{ax},{ay},{aw},{ah},2)%Vf(FFFFFF)\n",s)
-    a=s.index("%Vl(row,0,0,320,15,2)"); b=s.index("# taskbar"); s=s[:a]+P+rowvps+D+titlevp+extra+s[b:]
+    ink={None:"FFFFFF",BK:GREY}.get(paper,"000000"); back=ns["backdrop"](area,paper and "%02X%02X%02X"%paper,ink,22).replace("000080",HL)
+    s=re.sub(r"%Vi\(list,.*\n",f"%Vi(list,{ax},{ay},{aw},{ah},2)%Vf({ink})\n",s); s=s[:s.index("# backdrop:")]+back+s[s.index("# end of backdrop\n")+18:]
+    a=s.index("%Vl(row,0,0,320,15,2)"); b=s.index("# taskbar"); s=s[:a]+rowvps+D+titlevp+extra+s[b:]
     m["sbs"]=s; open(os.path.join(OUT,"wps",name+".sbs"),"w").write(s.replace(HL,"000080").replace(NV,"000080"))
     shutil.copy(os.path.join(BASE,"wps/Desktop95.wps"),os.path.join(OUT,"wps",name+".wps"))
     c=open(os.path.join(BASE,"themes/Desktop95.cfg")).read().replace("Desktop95.",name+"."); open(os.path.join(OUT,"themes",name+".cfg"),"w").write(c)

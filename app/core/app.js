@@ -199,6 +199,10 @@ function parseSbs(s,style){ // the template with holes is also the pattern that 
   const order=[],norm=t=>t.replace(/\r/g,"").trim();
   let known=norm(T.lists[style]?.sbs||T.sbs);
   if(!s.includes("icon-radio"))known=known.replace(/%xl\(icon-radio,.*\n/,"").replace("%xd(icon-radio)","%xd(icon-item)").replace("{{N10}}","Open"); // from before version 1.6
+  // From before version 1.7.1, when the first row painted the paper. That ran past the screen on the Recording screen.
+  const L=T.lists[style],[,,aw,ah]=L?.area||[],paper=L?.paper?`%Vl(row,0,0,${aw},${ah},2)\n%?if(%LR, =, 1)<%dr(0,0,${aw},${ah},${L.paper})>\n`:"";
+  if(!s.includes("# backdrop:"))known=known.replace("%Vl(row,",paper+"%Vl(row,").replace("%wd\n","%wd\n%X(wallpaper.bmp)\n").replace(/# backdrop:[^]*# end of backdrop\n/,"").replace(/(%Vi\(list,.*%Vf\()\w+/,"$1FFFFFF")
+    .replace(/\| *%\?if\(%cs, =, 21\)<Connected to PC.*\{\{N5\}\}\| >>>/,style==="classic"?"":"| ");
   const p=known.split(/(\{\{\w+\}\})/).map(t=>{const m=/^\{\{(\w+)\}\}$/.exec(t);if(m){order.push(m[1]);return m[1]==="HL"||m[1]==="NV"?"([0-9a-fA-F]{6})":"([^|<>\\n]*?)"}return t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}).join("");
   const m=new RegExp("^"+p+"$").exec(norm(s));if(!m)return null;
   const o={};order.forEach((k,i)=>o[k]=m[i+1]);return o}

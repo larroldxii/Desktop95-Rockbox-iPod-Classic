@@ -288,16 +288,27 @@ wps=f"""# Desktop 95 - CD Player, 320x240
 # icon number carried by each main menu row in Rockbox 4.0 -> picture. %?LI starts at 1; the last slot is icon 0 (Database)
 M={29:0,28:11,20:4,21:5,2:6,9:7,24:8,10:9}
 def pick(f): return "%?LI<"+"|".join([f"%?mp<{f(3)}|{f(2)}|{f(2)}|{f(2)}|{f(2)}>" if i==25 else f(M.get(i,10)) for i in range(1,32)]+[f(1)])+">"
+# Rockbox's own screens, such as the USB screen, wipe themselves back to the backdrop. So the paper of the lists is painted
+# on the backdrop (%VB) and not only over it. Without paper, the USB and quick screens (21 and 10) get a window instead.
+SCREEN="%?if(%cs, =, 21)<Connected to PC|%?if(%cs, =, 10)<Quick Screen|%?if(%cs, =, 3)<Recording| >>>"     # their title, where a list has its own
+def backdrop(area,paper,ink,bar=18,hl=HL):
+    x,y,w,h=area; dr=lambda *a:"%dr("+",".join(map(str,a))+")"
+    if paper: label="paper"; ui=""; art=f"%Vl(paper,{x},{y},{w},{h},-)%VB\n{dr(0,0,w,h,paper)}\n"; show="%?if(%cs, =, 1)<|%Vd(paper)%?if(%cs, =, 21)<%Vd(usb)>>"
+    else:
+        x,y,w,h=8,bar+10,304,198-bar; ink="000000"; paper="C0C0C0"
+        art=(f"%Vl(window,3,3,314,210,-)%VB\n{dr(0,0,314,210,'000000')}{dr(0,0,313,209,'DFDFDF')}{dr(1,1,312,208,'808080')}{dr(1,1,311,207,'FFFFFF')}{dr(2,2,310,206,'C0C0C0')}{dr(3,3,308,bar,hl)}\n")
+        ui=f"%Vi(window,{x},{y},{w},{h},2)%Vf({ink})\n"; on_="%VI(window)%Vd(window)"; show=f"%?if(%cs, =, 1)<|%?if(%cs, =, 21)<{on_}%Vd(usb)|%?if(%cs, =, 10)<{on_}>>>"
+    return (f"# backdrop: the wallpaper, and what Rockbox's own screens are drawn on\n%V(0,0,320,240,-)%VB\n%x(wall,wallpaper.bmp,0,0)\n{show}\n{ui}{art}"
+        f"%Vl(usb,{x},{y+6},{w},30,2)%VB%Vb({paper})%Vf({ink})\n%acEject the iPod on your PC\n%acbefore you unplug it.\n# end of backdrop\n")
 sbs=f"""# Desktop 95 - desktop, lists and taskbar, 320x240
 # HIGHLIGHT COLOR: replace every {HL} in this file with your color.
 # ICON NAMES: they are in the long line below "names under the icons".
 %wd
-%X(wallpaper.bmp)
 %Fl(2,{U})
 {loads}%xl(B,battery-bar.bmp,0,0,12)
 {BARL}{BARD}# main menu: icons on the desktop. everything else: a plain list
 %?if(%cs, =, 1)<%VI(desk)%Lb(icon,{CW},{CH},tile)|%VI(list)%Lb(row,320,15)%Vd(t)>
-%Vi(desk,0,4,320,212,2)%Vf({hx(WH)})
+{backdrop((0,24,320,192),None,None)}%Vi(desk,0,4,320,212,2)%Vf({hx(WH)})
 %Vi(list,0,24,320,192,2)%Vf({hx(WH)})
 %Vl(icon,0,8,{CW},32,-)
 {pick(lambda i:f"%xd(icon-{ITEMS[i][0].lower()})")}
@@ -307,7 +318,7 @@ sbs=f"""# Desktop 95 - desktop, lists and taskbar, 320x240
 %Vl(row,0,0,320,15,2)%Vf({hx(WH)})
 %?Lc<{on(NAVY,WH)}%s %LT| %LT>
 %Vl(t,0,8,320,15,2)%Vf({hx(WH)})
-%s%?Lt< %Lt>
+%s%?Lt< %Lt|  {SCREEN}>
 # taskbar
 %V(8,221,196,15,2)
 {on(G)}%?mp< |%s%?ia<%ia - >%?it<%it|%fn>|%s%?ia<%ia - >%?it<%it|%fn>|%s%?it<%it|%fn>|%s%?it<%it|%fn>>
