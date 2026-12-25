@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="2.10.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
+const VERSION="2.11.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
 // The icon keys match icon-*.bmp; n = positions in T.names used for the label under it.
 const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["radio",[10]],["item",[]]];
 const SWATCHES=["#000080","#800000","#C04000","#806000","#006000","#006868","#0050A0","#4B0082","#800060","#404040","#000000","#A01040"];
@@ -85,7 +85,7 @@ const taskColors=()=>T.task.map(k=>k==="WHITE"?"#ffffff":partColors()[k]);
 /* ---------- state ---------- */
 // What lies over each startup picture unless the user changes it: the logo and the "Starting iPod" window.
 function bootUsual(){return{sky:{logo:true,win:false},window:{logo:false,win:true},prompt:{logo:false,win:false},own:{logo:false,win:false}}}
-const S={view:"desk",wall:null,zoom:100,dark:0,cx:.5,cy:.5,color:"#008080",hl:"#000080",mono:0,list:"classic",play:"classic",scheme:"classic",colors:{...SCHEMES.classic.colors},own:null,text:"#ffffff",bigList:false,bigNames:false,usb:"plug",ask:"buttons",say:"window",quick:{top:"",left:"",right:"",bottom:""},lock:"window",boot:"sky",bootOn:bootUsual(),bootFull:true,bootSound:"chime",bootPos:50,bootPic:null,names:[...T.names],icons:{},covers:{},stock:{},pv:{}};
+const S={view:"desk",wall:null,zoom:100,dark:0,cx:.5,cy:.5,color:"#008080",hl:"#000080",mono:0,list:"classic",play:"classic",scheme:"classic",colors:{...SCHEMES.classic.colors},own:null,text:"#ffffff",bigList:false,bigNames:false,usb:"plug",ask:"buttons",say:"window",info:"tabs",typing:"wheel",quick:{top:"",left:"",right:"",bottom:""},lock:"window",boot:"sky",bootOn:bootUsual(),bootFull:true,bootSound:"chime",bootPos:50,bootPic:null,names:[...T.names],icons:{},covers:{},stock:{},pv:{}};
 {let id="l95";Object.defineProperty(S,"look",{enumerable:true,get:()=>id,set:v=>{if(!VARIANTS[v])v="l95";if(v!==id)Object.assign(T,VARIANTS[id=v])}})}
 function wallCanvas(){
   const c=canvas(W,H),x=c.getContext("2d");
@@ -157,6 +157,8 @@ function paintQuick(x){
 // Rockbox's questions and messages, which only the custom Rockbox shows as windows. T.pops has where the text goes in the pictures, and
 // packWindows writes what app/rockbox/popups.c reads: the pictures as the iPod's own pixels.
 const ASKS={buttons:{label:"Buttons",pic:"ask"},line:{label:"One line",pic:"line"},none:{label:"Rockbox's own"}},SAYS={window:{label:"Window",pic:"say"},balloon:{label:"Balloon",pic:"tray"},none:{label:"Rockbox's own"}};
+// Track info and Properties, and the window to type in. The iPod writes in these pictures too; the places are the ones in popups.c.
+const INFOS={tabs:{label:"Tabs",pics:["tabs","tab2","tab1"]},cover:{label:"Cover",pics:["art","disc","table"]},table:{label:"Table",pics:["table"]},none:{label:"Rockbox's own",pics:[]}},TYPES={wheel:{label:"Letter wheel",pics:["keys"]},none:{label:"Rockbox's own",pics:[]}};
 // Cuts text at spaces and after slashes, like the iPod does.
 const cut=(s,w,font)=>s.split(/(?<=[ /])/).reduce((o,t)=>{const l=o.at(-1)+t;if(o.at(-1)&&width(l.trimEnd(),font)>w)o.push(t);else o[o.length-1]=l;return o},[""]);
 function popup(x,k,lines){
@@ -172,14 +174,32 @@ function plainText(x,lines,framed){
   const m=T.lists[S.list],[l,t,w,h]=m?m.area:[0,0,W,216],bg=m?.paper&&hue(m.paper),ink=bg?"#"+hue(rowOf(S.list).fg||"{{INK}}"):S.text,font=rowOf(S.list).font||UI,lh=+font.slice(0,2);
   if(framed){const s=lines[0],bw=width(s,font)+6,bh=lh+6,bx=l+(w-bw>>1),by=t+(h-bh>>1);x.fillStyle=bg?"#"+bg:"#008080";x.fillRect(bx,by,bw,bh);x.strokeStyle=ink;x.strokeRect(bx+.5,by+.5,bw-1,bh-1);label(x,s,bx+3,by+3,ink,font);return}
   if(bg){x.fillStyle="#"+bg;x.fillRect(l,t,w,h)}else{x.drawImage(wallC,l,t,w,h,l,t,w,h)}lines.forEach((s,i)=>label(x,s,l+2,t+lh*(i+1),ink,font))}
+const TRACK=[["Title","Ferry Window"],["Artist","Paper Lanterns"],["Album","Harbour Lights"],["Tracknum","2"],["Year","2024"],["Length","3:37"],["Playlist","2/11"],["Format","MP3"],["Bitrate","192 kbps"],["Frequency","44100 Hz"],["Filesize","5.10MiB"]];
+function paintInfo(x,id){
+  const ink=S.colors.ink,at=(s,l,t,on,w=0)=>{if(on){x.fillStyle=S.hl;x.fillRect(l-3,t-(w>150?1:0),w||width(s,UI)+6,w>150?17:15)}label(x,s,l,t,on?"#fff":ink)},pic=(k,l,t)=>x.drawImage(look(T.img["pop-"+k]),l,t);
+  if(id==="none"){paintList(x,S.list);taskBar(x,true);plainText(x,TRACK.slice(0,5).flatMap(([k,v])=>[`[${k}]`,v]));return}
+  paintList(x,S.list);taskBar(x,true);
+  if(id==="tabs"){pic("tabs",3,3);at(TRACK[0][1],57,67,true);TRACK.slice(1,6).forEach(([k,v],i)=>{at(k,23,99+i*16);at(v,117,99+i*16)});const n="Next = File";at(n,304-width(n,UI),190)}
+  if(id==="cover"){pic("art",3,3);x.save();x.imageSmoothingEnabled=true;x.drawImage(S.pv.art,15,32,106,106);x.restore();TRACK.slice(0,3).forEach(([,v],i)=>{const t=45+i*37;if(!i){x.fillStyle=S.hl;x.fillRect(133,t,171,15)}label(x,v,136,t,i?ink:"#fff")});
+    TRACK.slice(3,7).forEach(([k,v],i)=>{const l=15+i%2*150,t=153+(i>>1)*16;at(k,l,t);at(v,l+56,t)})}
+  if(id==="table"){pic("table",3,3);TRACK.slice(0,8).forEach(([k,v],i)=>{const t=48+i*17;if(!i){x.fillStyle=S.hl;x.fillRect(11,t,283,17)}label(x,k,17,t+1,i?ink:"#fff");label(x,v,108,t+1,i?ink:"#fff")});const c=partColors(),q=(k,l,t,w,h)=>{x.fillStyle=c[k];x.fillRect(l,t,w,h)};q("EDGE",295,44,14,92);q("HI",295,44,13,91);q("SHADE",296,45,12,90);q("FACE",296,45,11,89)}}
+function paintTyping(x,id){
+  paintList(x,S.list);taskBar(x,true);const ink=S.colors.ink,name="Night Dri";if(id==="none"){plainText(x,[name,"","ABCDEFG abcdefg !?\" @#$%+'","HIJKLMN hijklmn 789 &_()-`","OPQRSTU opqrstu 456 {}/<","VWXYZ., vwxyz.,0123 ~=[]*>"]);return}
+  x.drawImage(look(T.img["pop-keys"]),20,33);label(x,name,35,62,ink);x.fillStyle=ink;x.fillRect(35+width(name,UI),62,1,15);x.fillStyle=S.hl;x.fillRect(140,89,40,38);x.fillRect(32,136,46,18);
+  const big="35-Adobe-Helvetica-Bold",mid=(c,l,t,o,f=UI)=>label(x,c,l-(width(c,f)>>1),t,o,f);mid("v",160,90,"#fff",big);[..."rstu"].forEach((c,i)=>mid(c,52+i*24,101,ink));[..."wxyz"].forEach((c,i)=>mid(c,196+i*24,101,ink));mid("abc",55,138,"#fff")}
 function packWindows(){
   const o=[],px=c=>c[0]>>3<<11|c[1]>>2<<5|c[2]>>3,col=k=>px(rgb(toned(k))),p=S.colors;
-  o.push(0x3944,0x5035,1,S.say==="window"?1:S.say==="balloon"?2:0,col(p.paper),col(partColors().SHADE),col(S.hl),0); // "D95P"
+  o.push(0x3944,0x5035,1,S.say==="window"?1:S.say==="balloon"?2:0,col(p.paper),col(partColors().SHADE),col(S.hl),Object.keys(INFOS).indexOf(S.info)+1&3|(S.typing==="wheel"?4:0)); // "D95P"
   for(const k of[ASKS[S.ask].pic,S.say==="none"?null:"say",S.say==="balloon"?"tray":null]){
     if(!k){o.push(0);continue}
     const[above,below,left,tx,ty,right]=T.pops[k],c=readBmp(dress(T.img["pop-"+k],true)),d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
     o.push(c.width,above,below,left,tx,ty,right,k==="tray"?0:col(p.ink));
     for(let i=0;i<d.length;i+=4){const v=px([d[i],d[i+1],d[i+2]]);o.push(d[i+3]?v===0xF81F||v===0x07FF?v-1:v:0xF81F)}} // pink is see-through, and Rockbox swaps one light blue
+  const more=[...TYPES[S.typing].pics,...INFOS[S.info].pics],c=partColors();if(more.length)o.push(col(p.ink),col(S.hl),col("#ffffff"),col(c.FACE),col(c.HI),col(c.SHADE),col(c.EDGE),0);
+  for(const k of more){ // these are packed as runs of one color
+    const c=readBmp(dress(T.img["pop-"+k],true)),d=c.getContext("2d").getImageData(0,0,c.width,c.height).data,runs=[];
+    for(let i=0,n=0,was=-1;i<d.length;i+=4){let v=px([d[i],d[i+1],d[i+2]]);v=d[i+3]?v===0xF81F||v===0x07FF?v-1:v:0xF81F;if(v===was&&n<c.width)runs[runs.length-2]++;else{runs.push(1,v);was=v}if(++n===c.width){n=0;was=-1}}
+    o.push(c.width,c.height,runs.length/2,...runs)}
   const u=new Uint8Array(o.length*2),v=new DataView(u.buffer);o.forEach((n,i)=>v.setUint16(i*2,n,true));return u}
 // The list screen, drawn from the same description and pictures that make up the theme.
 const SONGS=["01 Low Tide","02 Ferry Window","03 Salt on the Radio","04 A Very Long Walk Home Along the Breakwater"],ALBUM="Harbour Lights";
@@ -251,10 +271,10 @@ function desktop(x,behind){const N=tile();ICONS.slice(0,9).forEach(([k,n],i)=>{
 function paint(x,view,id){
   if(view==="boot"){paintBoot(x,id);return}
   x.drawImage(wallC,0,0);
-  if(view==="lock")paintLock(x,id);else if(view==="play")paintPlay(x,id);else if(view==="usb"){paintUsb(x,S.list,id);taskBar(x,true)}else if(view==="quick"){paintQuick(x);taskBar(x,true)}else if(view==="ask")paintAsk(x,id);else if(view==="say")paintSay(x,id);else if(view==="list"){paintList(x,id);taskBar(x,true)}else{desktop(x);taskBar(x)}
-  toneScreen(x,view==="play"?T.players[id]?T.players[id].art:ART:view==="list"?T.lists[id]?.art:["usb","ask","say"].includes(view)&&T.lists[S.list]?.art)}
+  if(view==="lock")paintLock(x,id);else if(view==="play")paintPlay(x,id);else if(view==="usb"){paintUsb(x,S.list,id);taskBar(x,true)}else if(view==="quick"){paintQuick(x);taskBar(x,true)}else if(view==="ask")paintAsk(x,id);else if(view==="say")paintSay(x,id);else if(view==="info")paintInfo(x,id);else if(view==="typing")paintTyping(x,id);else if(view==="list"){paintList(x,id);taskBar(x,true)}else{desktop(x);taskBar(x)}
+  toneScreen(x,view==="play"?T.players[id]?T.players[id].art:ART:view==="list"?T.lists[id]?.art:view==="info"&&id==="cover"?[15,32,106,106]:["usb","ask","say","typing"].includes(view)&&T.lists[S.list]?.art)}
 let wallC;
-const shown=()=>S.view==="play"?S.play:S.view==="boot"?S.boot:S.view==="usb"?S.usb:S.view==="lock"?S.lock:S.view==="ask"?S.ask:S.view==="say"?S.say:S.list;
+const shown=()=>S.view==="play"?S.play:S.view==="boot"?S.boot:S.view==="usb"?S.usb:S.view==="lock"?S.lock:S.view==="ask"?S.ask:S.view==="say"?S.say:S.view==="info"?S.info:S.view==="typing"?S.typing:S.list;
 const paintMain=()=>{const x=$("cv").getContext("2d");x.imageSmoothingEnabled=false;paint(x,S.view,shown())};
 function live(fn){clock=moving?performance.now():null;try{fn()}finally{clock=null}}
 // Ten pictures a second, like the iPod's level meters, and only of what is moving and in sight.
@@ -267,7 +287,7 @@ function drawAll(redoWall){
   $("hl-warn").hidden=lum(toned(S.hl))<=.183;$("t-warn").hidden=lum(toned(S.colors.t1))<=.183;$("mono-out").textContent=S.mono?S.mono+"%":"Off";$("art-note").hidden=!S.mono;
   if(redoWall||!wallC)wallC=wallCanvas();
   paintMain();
-  if(!$("p-list").hidden)thumbs("look","list","play","usb","lock","ask","say");if(!$("p-wall").hidden)thumbs("boot");if(!$("p-color").hidden)thumbs("scheme");if(!$("p-icons").hidden)packThumbs();noteSoon();
+  if(!$("p-list").hidden)thumbs("look","list","play","usb","lock","ask","say","info","typing");if(!$("p-wall").hidden)thumbs("boot");if(!$("p-color").hidden)thumbs("scheme");if(!$("p-icons").hidden)packThumbs();noteSoon();
   const d=wallC.getContext("2d").getImageData(0,24,W,192).data,sum=[0,0,0];for(let i=0;i<d.length;i+=16)for(let j=0;j<3;j++)sum[j]+=d[i+j];
   const a=grey(sum.map(v=>v/(d.length/16)),S.mono),b=grey(rgb(S.hl),S.mono);$("hl-blend").hidden=Math.max(...a.map((v,i)=>Math.abs(v-b[i])))>=28;$("tx-warn").hidden=ratio(hexOf(a.map(Math.round)),toned(S.text))>=2.2;
   $("cv").classList.toggle("drag",!!S.wall)}
@@ -391,7 +411,7 @@ function build(id){
   f[`themes/${id}.cfg`]=text(fill(T.cfg).replace("008080",toned("#008080").slice(1).toUpperCase())+(T.locks[S.lock]?"# the screen stays on when the hold switch is turned on, or the lock screen could not be seen\nbacklight on button hold: normal\n":"")+(S.play==="hifi"?"# the level meters start at -36 dB instead of -60, so that they move with the music\npeak meter dbfs: on\npeak meter min: 36\npeak meter max: 0\n":P?.spec?"# the full range for the bars of the player\npeak meter dbfs: on\npeak meter min: 60\npeak meter max: 0\n":"")+(quick.length?"# the settings on the Quick Screen\n"+quick.map(([k])=>`qs ${k}: ${S.quick[k]}\n`).join(""):""));
   // The first line and the color-*.bmp files remember the full colors, so the slider still works after reopening.
   f[`wps/${id}.sbs`]=text((S.mono?`# MONOCHROME ${S.mono} ${S.hl.slice(1).toUpperCase()}\n`:"")+(P?`# PLAYER ${S.play}\n`:"")+(S.scheme==="classic"?"":`# SCHEME ${S.scheme} ${COLORS.map(k=>S.colors[k].slice(1).toUpperCase()).join(" ")}\n`)+(S.text==="#ffffff"&&!S.bigList&&!S.bigNames?"":`# TEXT ${S.text.slice(1).toUpperCase()} ${S.bigList?"large":"normal"} ${S.bigNames?"large":"normal"}\n`)+(T.locks[S.lock]?`# LOCK ${S.lock}\n`:"")+(S.look==="l95"?"":`# LOOK ${S.look}\n`)+fill(lockSbs(resize(L?L.sbs:T.sbs,S.list),T.locks[S.lock]))
-    .replace("# USB picture: plug",(quick.length?`# Quick Screen: ${KEYS.map(([k])=>S.quick[k]||"as it is").join(", ")}\n`:"")+(S.ask==="none"&&S.say==="none"?"":`# Windows: ${S.ask}, ${S.say}\n`)+`# USB picture: ${S.usb}`).replace(/(%Vl\(usb,\d+,\d+,(\d+),\d+,-\)\n%x\(cable,usb\.bmp,)\d+/,(_,a,w)=>a+(USB[S.usb].mid?w-200>>1:w-200)));
+    .replace("# USB picture: plug",(quick.length?`# Quick Screen: ${KEYS.map(([k])=>S.quick[k]||"as it is").join(", ")}\n`:"")+(S.ask==="none"&&S.say==="none"?"":`# Windows: ${S.ask}, ${S.say}\n`)+(S.info==="none"&&S.typing==="none"?"":`# Details: ${S.info}, ${S.typing}\n`)+`# USB picture: ${S.usb}`).replace(/(%Vl\(usb,\d+,\d+,(\d+),\d+,-\)\n%x\(cable,usb\.bmp,)\d+/,(_,a,w)=>a+(USB[S.usb].mid?w-200>>1:w-200)));
   // A CD Player style has a few colors of its own in the text, which the slider has to reach too.
   f[`wps/${id}.wps`]=text(fill(lockWps(P?dyed(P.wps).replace(/%(?:V[gf]|dr)\([^)]*\)/g,t=>S.mono?t.replace(/\b[0-9A-F]{6}\b/g,c=>toned("#"+c).slice(1).toUpperCase()):t):resizeBehind(T.wps),T.locks[S.lock])));
   for(const k of[S.bigList&&rowOf(S.list).font,S.bigNames&&tile().font])if(k)f[`fonts/${k}.fnt`]=b64bytes(T.fontFiles[k]);
@@ -399,6 +419,7 @@ function build(id){
   for(const k in T.img)if(!k.startsWith("pop-"))f[`wps/${id}/${k}.bmp`]=dress(T.img[k],true);
   f[`wps/${id}/popups.d95`]=packWindows();
   f[`wps/${id}/usb.bmp`]=dress(T.usb[S.usb],true);
+  if(S.typing==="wheel")f["fonts/35-Adobe-Helvetica-Bold.fnt"]=b64bytes(T.fontFiles["35-Adobe-Helvetica-Bold"]);
   if(L){
     const pics=rowIcons(L);for(const k in pics)f[`wps/${id}/${k}.bmp`]=dress(pics[k],true);
     // Icons on the selected row are drawn on the highlight color itself.
@@ -447,7 +468,7 @@ function readLook(files){
   const wall=readBmp(mono&&files["color-wallpaper"]||files.wallpaper),icons={};
   if(mono&&got)got.HL=mono[2];d.mono=mono?Math.min(100,+mono[1]):0;
   for(const[k]of ICONS){const u=files[(mono?"color-icon-":"icon-")+k];if(u)icons[k]=readBmp(u)}
-  d.list=got?style:"classic";d.play=T.players[player?.[1]]?player[1]:"classic";const usb=/^# USB picture: (\w+)\r?$/m.exec(sbs)?.[1];d.usb=Object.hasOwn(USB,usb)?usb:"plug";const quick=/^# Quick Screen: (.*?)\r?$/m.exec(sbs)?.[1].split(", ");d.quick=quickOf(quick&&Object.fromEntries(KEYS.map(([k],i)=>[k,quick[i]])));const win=/^# Windows: (\w+), (\w+)\r?$/m.exec(sbs);d.ask=Object.hasOwn(ASKS,win?.[1])?win[1]:"none";d.say=Object.hasOwn(SAYS,win?.[2])?win[2]:"none";d.wall=wall;d.zoom=100;d.dark=0;d.cx=d.cy=.5;
+  d.list=got?style:"classic";d.play=T.players[player?.[1]]?player[1]:"classic";const usb=/^# USB picture: (\w+)\r?$/m.exec(sbs)?.[1];d.usb=Object.hasOwn(USB,usb)?usb:"plug";const quick=/^# Quick Screen: (.*?)\r?$/m.exec(sbs)?.[1].split(", ");d.quick=quickOf(quick&&Object.fromEntries(KEYS.map(([k],i)=>[k,quick[i]])));const win=/^# Windows: (\w+), (\w+)\r?$/m.exec(sbs);d.ask=Object.hasOwn(ASKS,win?.[1])?win[1]:"none";d.say=Object.hasOwn(SAYS,win?.[2])?win[2]:"none";const det=/^# Details: (\w+), (\w+)\r?$/m.exec(sbs);d.info=Object.hasOwn(INFOS,det?.[1])?det[1]:"none";d.typing=Object.hasOwn(TYPES,det?.[2])?det[2]:"none";d.wall=wall;d.zoom=100;d.dark=0;d.cx=d.cy=.5;
   const q=wall.getContext("2d").getImageData(0,0,wall.width,wall.height).data;let one=true;
   for(let i=4;i<q.length&&one;i++)one=q[i]===q[i%4];
   if(one){d.wall=null;d.color="#"+[q[0],q[1],q[2]].map(v=>v.toString(16).padStart(2,"0")).join("")}
@@ -476,7 +497,7 @@ function ask(title,msg,buttons){return new Promise(done=>{
   $("dlg-t").textContent=title;$("dlg-m").textContent=msg;$("dlg-b").replaceChildren(...buttons.map(([t,v],i)=>{const b=document.createElement("button");b.className="b"+(i===buttons.length-1?" go":"");b.textContent=t;b.onclick=()=>{$("dlg").close(v)};return b}));
   $("dlg").returnValue="";$("dlg").onclose=()=>done($("dlg").returnValue);$("dlg").showModal()})}
 function tab(id){for(const t of document.querySelectorAll("[role=tab]")){const on=t.id===id;t.setAttribute("aria-selected",on);t.tabIndex=on?0:-1;$(t.getAttribute("aria-controls")).hidden=!on}}
-document.querySelectorAll("[role=tab]").forEach((t,i,all)=>{t.onclick=()=>{tab(t.id);if(t.id==="t-list"&&!["play","usb","quick","ask","say"].includes(S.view))showView("list");else draw();if(t.id==="t-save")drawThumbs()};t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=all[(i+d+all.length)%all.length];n.click();n.focus()}}});
+document.querySelectorAll("[role=tab]").forEach((t,i,all)=>{t.onclick=()=>{tab(t.id);if(t.id==="t-list"&&!["play","usb","quick","ask","say","info","typing"].includes(S.view))showView("list");else draw();if(t.id==="t-save")drawThumbs()};t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=all[(i+d+all.length)%all.length];n.click();n.focus()}}});
 function showView(v){S.view=v;document.querySelectorAll("[data-view]").forEach(o=>o.setAttribute("aria-pressed",o.dataset.view===v));draw()}
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
 let onPick;
@@ -551,7 +572,7 @@ const setOwnWheel=colorWheel($("own-tools"),c=>{
   S.scheme="own";S.colors=o;S.own={...o};const v=windowView();if(v!==S.view)showView(v);else draw()});
 // The nearest screen that shows a window.
 const UNDYED=["fataltune","amplist","ampcover","ampwide"]; // CD Players without a window in the colors of the scheme
-function windowView(){return S.view==="play"&&!UNDYED.includes(S.play)||S.view==="usb"||["quick","ask","say"].includes(S.view)||S.view==="list"&&T.lists[S.list]?.paper&&S.list!=="prompt"?S.view:T.lists[S.list]?.paper?"list":"usb"}
+function windowView(){return S.view==="play"&&!UNDYED.includes(S.play)||S.view==="usb"||["quick","ask","say","info","typing"].includes(S.view)||S.view==="list"&&T.lists[S.list]?.paper&&S.list!=="prompt"?S.view:T.lists[S.list]?.paper?"list":"usb"}
 function syncOwn(){document.querySelectorAll("#own-part button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.part===ownPart));setOwnWheel(S.colors[ownPart])}
 document.querySelectorAll("#own-part button").forEach(b=>b.onclick=()=>{ownPart=b.dataset.part;syncOwn()});
 $("sw").append(...SWATCHES.map(c=>{const b=document.createElement("button");b.dataset.c=c.toLowerCase();b.style.background=c;b.setAttribute("aria-label",c);b.onclick=()=>setHl(b.dataset.c);return b}));
@@ -567,7 +588,7 @@ function iconRows(){$("icons").replaceChildren(...ICONS.map(([k,ns])=>{
   const reset=btn("Reset",()=>{S.icons[k]=S.stock[k];ns.forEach(i=>S.names[i]=T.names[i]);iconRows();draw()});show=()=>reset.hidden=S.icons[k]===S.stock[k]&&ns.every(i=>S.names[i]===T.names[i]);show();
   li.append(c,n,a);return li}))}
 const BOOTS={sky:{label:"Sky"},window:{label:"Window"},prompt:{label:"Prompt"},own:{label:"Your picture"}};
-for(const[box,view,styles]of[["looks","look",LOOKS],["lists","list",T.lists],["players","play",T.players],["usbs","usb",USB],["locks","lock",LOCKS],["asks","ask",ASKS],["says","say",SAYS],["schemes","scheme",SCHEMES],["boots","boot",BOOTS]])$(box).append(...[...["boot","usb","lock","ask","say","scheme","look"].includes(view)?[]:["classic"],...Object.keys(styles)].map(id=>{const b=document.createElement("button"),n=document.createElement("span");b.dataset.style=view;b.dataset.id=id;n.textContent=styles[id]?.label||"Classic";b.append(canvas(W,H),n);b.onclick=()=>{if(view==="scheme"){setScheme(id);return}if(view==="look"){setLook(id);return}S[view]=id;if(view==="boot")bootTools();showView(view)};return b}));
+for(const[box,view,styles]of[["looks","look",LOOKS],["lists","list",T.lists],["players","play",T.players],["usbs","usb",USB],["locks","lock",LOCKS],["asks","ask",ASKS],["says","say",SAYS],["infos","info",INFOS],["typings","typing",TYPES],["schemes","scheme",SCHEMES],["boots","boot",BOOTS]])$(box).append(...[...["boot","usb","lock","ask","say","info","typing","scheme","look"].includes(view)?[]:["classic"],...Object.keys(styles)].map(id=>{const b=document.createElement("button"),n=document.createElement("span");b.dataset.style=view;b.dataset.id=id;n.textContent=styles[id]?.label||"Classic";b.append(canvas(W,H),n);b.onclick=()=>{if(view==="scheme"){setScheme(id);return}if(view==="look"){setLook(id);return}S[view]=id;if(view==="boot")bootTools();showView(view)};return b}));
 $("quicks").append(...KEYS.map(([k,name])=>{const l=document.createElement("label"),s=document.createElement("select");l.className="f";s.dataset.quick=k;
   s.append(...[["","As it is on the iPod"],["-","Nothing"],...Object.entries(QUICK).map(([id,[n]])=>[id,n]).sort((a,b)=>a[1]<b[1]?-1:1)].map(([v,t])=>new Option(t,v)));s.onchange=()=>{S.quick={...S.quick,[k]:s.value};showView("quick")};l.append(name+" ",s);return l}));
 const syncQuick=()=>document.querySelectorAll("[data-quick]").forEach(s=>s.value=S.quick[s.dataset.quick]);
@@ -600,7 +621,7 @@ async function putStartup(own){
 $("boot-save").onclick=()=>putStartup(true);$("boot-undo").onclick=()=>putStartup(false);
 
 /* ---------- presets: the whole design, kept by the app ---------- */
-const KEPT=["look","zoom","dark","cx","cy","color","hl","mono","list","play","scheme","colors","own","text","bigList","bigNames","usb","quick","ask","say","lock","boot","bootOn","bootFull","bootSound","bootPos","names"];
+const KEPT=["look","zoom","dark","cx","cy","color","hl","mono","list","play","scheme","colors","own","text","bigList","bigNames","usb","quick","ask","say","info","typing","lock","boot","bootOn","bootFull","bootSound","bootPos","names"];
 let presets=[],clean="";const asKept=new WeakMap;
 const ids=new WeakMap;let nextId=0;const idOf=c=>{if(!c)return 0;if(!ids.has(c))ids.set(c,++nextId);return ids.get(c)};
 // Tells whether anything changed since the design was last kept or opened.
@@ -618,7 +639,7 @@ async function usePreset(d){ // the file could have been edited or come from ano
   if(!d||typeof d!=="object")throw Error("This preset is damaged.");note();
   const wall=await pic(d.wall),bootPic=await pic(d.bootPic),icons={};if(wall)asKept.set(wall,d.wall);if(bootPic)asKept.set(bootPic,d.bootPic);for(const[k]of ICONS){const c=await pic(d.icons?.[k]);icons[k]=c&&c.width===32&&c.height===32?c:S.stock[k]}
   Object.assign(S,{look:Object.hasOwn(LOOKS,d.look)?d.look:"l95",wall,icons,bootPic,boot:Object.hasOwn(BOOTS,d.boot)&&(d.boot!=="own"||bootPic)?d.boot:"sky",bootOn:Object.fromEntries(Object.entries(bootUsual()).map(([k,o])=>[k,{logo:(d.bootOn?.[k]?.logo??o.logo)===true,win:(d.bootOn?.[k]?.win??o.win)===true}])),bootFull:d.bootFull===true,bootSound:Object.hasOwn(SOUNDS,d.bootSound)?d.bootSound:"none",bootPos:num(d.bootPos,0,100,50),zoom:num(d.zoom,100,400,100),dark:num(d.dark,0,80,0),cx:num(d.cx,0,1,.5),cy:num(d.cy,0,1,.5),mono:num(d.mono,0,100,0),color:hex(d.color,"#008080"),hl:hex(d.hl,"#000080"),
-    list:Object.hasOwn(T.lists,d.list)?d.list:"classic",play:Object.hasOwn(T.players,d.play)?d.play:"classic",usb:Object.hasOwn(USB,d.usb)?d.usb:"plug",quick:quickOf(d.quick),ask:Object.hasOwn(ASKS,d.ask)?d.ask:"none",say:Object.hasOwn(SAYS,d.say)?d.say:"none",lock:Object.hasOwn(LOCKS,d.lock)?d.lock:"none",...schemeOf(d),text:hex(d.text,"#ffffff"),bigList:d.bigList===true,bigNames:d.bigNames===true,names:T.names.map((n,i)=>typeof d.names?.[i]==="string"?d.names[i].slice(0,20):n)});
+    list:Object.hasOwn(T.lists,d.list)?d.list:"classic",play:Object.hasOwn(T.players,d.play)?d.play:"classic",usb:Object.hasOwn(USB,d.usb)?d.usb:"plug",quick:quickOf(d.quick),ask:Object.hasOwn(ASKS,d.ask)?d.ask:"none",say:Object.hasOwn(SAYS,d.say)?d.say:"none",info:Object.hasOwn(INFOS,d.info)?d.info:"none",typing:Object.hasOwn(TYPES,d.typing)?d.typing:"none",lock:Object.hasOwn(LOCKS,d.lock)?d.lock:"none",...schemeOf(d),text:hex(d.text,"#ffffff"),bigList:d.bigList===true,bigNames:d.bigNames===true,names:T.names.map((n,i)=>typeof d.names?.[i]==="string"?d.names[i].slice(0,20):n)});
   sync();clean=mark()}
 /* ---------- icon packs ---------- */
 const PACKS={stock:"Windows 95",symbols:"White symbols",paper:"Black and white"};let ownPacks=[];

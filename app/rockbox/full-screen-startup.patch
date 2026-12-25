@@ -997,7 +997,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/apps/gui/list.c b/apps/gui/list.c
-index 6a8d5ef4..8f6b70e2 100644
+index 6a8d5ef4..0acc6379 100644
 --- a/apps/gui/list.c
 +++ b/apps/gui/list.c
 @@ -37,6 +37,7 @@
@@ -1008,20 +1008,35 @@ index 6a8d5ef4..8f6b70e2 100644
  #include "viewport.h"
  #include "appevents.h"
  #include "statusbar-skinned.h"
-@@ -223,6 +224,7 @@ int gui_list_get_item_offset(struct gui_synclist * gui_list,
-  */
- void gui_synclist_draw(struct gui_synclist *gui_list)
- {
-+    popups_clean(); /* Desktop95 */
-     if (list_is_dirty(gui_list))
+@@ -230,6 +231,9 @@ void gui_synclist_draw(struct gui_synclist *gui_list)
+             list_init_item_height(gui_list, i);
+         gui_synclist_select_item(gui_list, gui_list->selected_item);
+     }
++    if (popups_list(gui_list)) /* Desktop95 */
++        return;
++    popups_clean();
+     FOR_NB_SCREENS(i)
      {
-         list_init_viewports(gui_list);
+         if (!skinlist_draw(&screens[i], gui_list))
+@@ -649,6 +653,12 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
+     /* Disable the skin redraw callback */
+     current_lists = NULL;
+ 
++    if (popups_list_button(lists, action)) /* Desktop95 */
++    {
++        *actionptr = ACTION_NONE;
++        return true;
++    }
++
+     /* repeat actions block list wraparound */
+     bool allow_wrap = lists->wraparound;
+ 
 diff --git a/apps/gui/popups.c b/apps/gui/popups.c
 new file mode 100644
-index 00000000..855a02af
+index 00000000..fa7254ca
 --- /dev/null
 +++ b/apps/gui/popups.c
-@@ -0,0 +1,417 @@
+@@ -0,0 +1,1040 @@
 +/***************************************************************************
 + *             __________               __   ___.
 + *   Open      \______   \ ____   ____ |  | _\_ |__   _______  ___
@@ -1030,7 +1045,8 @@ index 00000000..855a02af
 + *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
 + *                     \/            \/     \/    \/            \/
 + *
-+ * Added for Desktop95, December 2026: questions and messages as small windows.
++ * Added for Desktop95, December 2026: questions, messages, a letter wheel to
++ * type with, track info and Properties as windows.
 + *
 + * This program is free software; you can redistribute it and/or
 + * modify it under the terms of the GNU General Public License
@@ -1046,16 +1062,25 @@ index 00000000..855a02af
 + * Without that file everything looks as it does in Rockbox. All numbers in it
 + * are 16 bit, little endian:
 + *   "D9" "5P", 1, kind of messages (0 Rockbox's own, 1 window, 2 balloon),
-+ *   colors of a progress bar: trough, frame, blocks, 0
++ *   colors of a progress bar: trough, frame, blocks,
++ *   kind of the details window (0 Rockbox's own, 1 tabs, 2 cover, 3 table),
++ *   plus 4 with a letter wheel to type with
 + *   then the question, the message window and the balloon, each as
 + *   width (0: not there, and nothing follows), rows above the text, rows below
 + *   it, columns before the repeated one (0: the width is fixed), left and top
 + *   of the text, space right of it, color of the text
-+ *   and the pixels: rows above, one row that is repeated, rows below. */
++ *   and the pixels: rows above, one row that is repeated, rows below.
++ *   With a letter wheel or a details window: the colors of text, of a selection, of the text on it,
++ *   of a scroll bar's face, light, dark and black edge, and 0; then the
++ *   pictures that they need, in the order of the enum below, each as
++ *   width, height, count of runs, and the runs of one color, left to right and
++ *   top to bottom: pixels (never past the end of a row), color. */
 +
 +#include "config.h"
 +#include <stdio.h>
++#include <stdlib.h>
 +#include <string.h>
++#include "string-extra.h"
 +#include "system.h"
 +#include "kernel.h"
 +#include "file.h"
@@ -1071,10 +1096,15 @@ index 00000000..855a02af
 +#include "skin_engine/skin_engine.h"
 +#include "statusbar-skinned.h"
 +#include "viewport.h"
++#include "metadata.h"
++#include "bmp.h"
++#include "jpeg_load.h"
++#include "albumart.h"
++#include "action.h"
 +#include "popups.h"
 +
 +#define MAX_LINES    12
-+#define MAX_PIXELS   60000
++#define MAX_PIXELS   130000 /* the end is for decoding a cover */
 +#define TASKBAR_TOP  216 /* where the themes with these windows have it */
 +#define BAR_HEIGHT   16
 +#define BLOCK        9   /* a block of the progress bar and its gap */
@@ -1087,6 +1117,22 @@ index 00000000..855a02af
 +    const fb_data *pixels;
 +};
 +
++enum { KEYS, TABS, TAB2, TAB1, COVER, DISC, TABLE, PICTURES };
++/* which of them each kind has */
++static const unsigned char has_picture[4] =
++{
++    0, 1 << TABS | 1 << TAB2 | 1 << TAB1, 1 << COVER | 1 << DISC | 1 << TABLE,
++    1 << TABLE
++};
++
++struct picture
++{
++    uint16_t width, height, runs;
++    const uint16_t *data;
++};
++
++enum { INK, SEL, SEL_INK, FACE, LIGHT, DARK, EDGE, COLORS };
++
 +struct text_line
 +{
 +    const char *str;
@@ -1096,6 +1142,11 @@ index 00000000..855a02af
 +static fb_data file_data[MAX_PIXELS];
 +static struct piece pieces[PIECES];
 +static uint16_t header[8];
++static uint16_t colors[8];
++static struct picture pictures[PICTURES];
++static int details_kind;     /* 0: Rockbox's own */
++static bool has_wheel;
++static int file_words;
 +static bool loaded = false;
 +static bool open_question = false;  /* one is on the screen */
 +static bool dirty = false;          /* a window reached over the list's area */
@@ -1109,10 +1160,56 @@ index 00000000..855a02af
 +static int min_width, min_height;
 +static long last_say;
 +
++static bool load_pictures(const uint16_t *data, int at, int count)
++{
++    int kind = header[7] & 3;
++    int has = has_picture[kind] | (header[7] & 4 ? 1 << KEYS : 0);
++    if (at + 8 > count || header[7] < 1 || header[7] > 7)
++        return false;
++    memcpy(colors, data + at, sizeof(colors));
++    at += 8;
++    for (int i = 0; i < PICTURES; i++)
++    {
++        struct picture *p = &pictures[i];
++        p->width = 0;
++        if (!(has & (1 << i)))
++            continue;
++        if (at + 3 > count)
++            return false;
++        memcpy(p, data + at, 6);
++        at += 3;
++        p->data = data + at;
++        at += p->runs * 2;
++        if (p->width > LCD_WIDTH || p->height > TASKBAR_TOP || at > count)
++            return false;
++        /* the runs have to fill the picture, row by row */
++        int x = 0, y = 0;
++        for (int r = 0; r < p->runs; r++)
++        {
++            x += p->data[r * 2];
++            if (y >= p->height || x > p->width)
++                return false;
++            if (x == p->width)
++            {
++                x = 0;
++                y++;
++            }
++        }
++        if (x || y != p->height)
++            return false;
++    }
++    details_kind = kind;
++    has_wheel = header[7] & 4;
++    file_words = at;
++    return true;
++}
++
 +void popups_load(void)
 +{
 +    char path[MAX_PATH];
 +    loaded = false;
++    details_kind = 0;
++    has_wheel = false;
 +    snprintf(path, sizeof(path), WPS_DIR "/%s/popups.d95",
 +             global_settings.sbs_file);
 +    int fd = open(path, O_RDONLY);
@@ -1152,6 +1249,7 @@ index 00000000..855a02af
 +            return;
 +    }
 +    loaded = true;
++    load_pictures(data, at, count);
 +}
 +
 +/* Rows of a window: as they are, or with one column repeated */
@@ -1439,19 +1537,562 @@ index 00000000..855a02af
 +    skin_request_full_update(CUSTOM_STATUSBAR);
 +    sb_skin_update(SCREEN_MAIN, true);
 +}
++
++/***** The letter wheel, track info and Properties *****/
++
++#define WINDOW_X 3  /* a details window lies right over the one of a list */
++#define WINDOW_Y 3
++#define ART_SIZE 106
++
++static fb_data row_pixels[LCD_WIDTH];
++
++/* In the viewport in use */
++static void draw_picture(int which, int x, int y)
++{
++    const struct picture *p = &pictures[which];
++    const uint16_t *run = p->data;
++    for (int row = 0; row < p->height; row++)
++    {
++        for (int at = 0; at < p->width; run += 2)
++            for (int i = 0; i < run[0]; i++)
++                row_pixels[at++] = run[1];
++        lcd_bitmap_transparent_part(row_pixels, 0, 0, STRIDE(SCREEN_MAIN, p->width, 1),
++                                    x, y + row, p->width, 1);
++    }
++}
++
++static int text_width(const char *text, int font)
++{
++    return font_getstringsize((const unsigned char *)text, NULL, NULL, font);
++}
++
++/* Writes text in one color, cut to a width with dots at its end */
++static void put(struct viewport *vp, int x, int y, int width, int color,
++                const char *text)
++{
++    char buffer[MAX_PATH + 4];
++    strmemccpy(buffer, text, MAX_PATH);
++    if (text_width(buffer, vp->font) > width)
++    {
++        int room = width - text_width("...", vp->font), w = 0;
++        char *end = buffer;
++        while (*end)
++        {
++            int len = utf8seek((unsigned char *)end, 1);
++            w += font_getstringnsize((unsigned char *)end, len, NULL, NULL, vp->font);
++            if (w > room)
++                break;
++            end += len;
++        }
++        strcpy(end, "...");
++    }
++    vp->drawmode = DRMODE_FG;
++    vp->fg_pattern = color;
++    lcd_putsxy(x, y, (unsigned char *)buffer);
++    vp->drawmode = DRMODE_SOLID;
++}
++
++static void fill(struct viewport *vp, int x, int y, int w, int h, int color)
++{
++    vp->fg_pattern = color;
++    lcd_fillrect(x, y, w, h);
++}
++
++/* What is behind the windows while the lock screen is there is not theirs */
++static bool may_draw(void)
++{
++#ifdef HAS_BUTTON_HOLD
++    if (button_hold() && viewportmanager_theme_shown(SCREEN_MAIN))
++        return false;
++#endif
++    return true;
++}
++
++/* ---- the letter wheel */
++
++static const struct popups_wheel *wheel;
++
++bool popups_has_wheel(void)
++{
++    return loaded && has_wheel;
++}
++
++static void draw_wheel(bool update)
++{
++    if (!may_draw())
++        return;
++    const struct picture *p = &pictures[KEYS];
++    struct viewport vp;
++    whole_screen(&vp);
++    bool shown = viewportmanager_theme_shown(SCREEN_MAIN);
++    int ui_font = vp.font, line_h = font_get(ui_font)->height;
++    vp.x = (LCD_WIDTH - p->width) / 2;
++    vp.y = ((shown ? TASKBAR_TOP : LCD_HEIGHT) - p->height) / 2;
++    vp.width = p->width;
++    vp.height = p->height;
++    lcd_scroll_stop();
++    struct viewport *last_vp = lcd_set_viewport(&vp);
++    draw_picture(KEYS, 0, 0);
++
++    /* the text, moved so that the cursor can be seen */
++    struct viewport field = vp;
++    field.x += 15;
++    field.y += 28;
++    field.width = 250;
++    field.height = 17;
++    lcd_set_viewport(&field);
++    int before = font_getstringnsize((const unsigned char *)wheel->text,
++                        utf8seek((const unsigned char *)wheel->text, wheel->cursor),
++                        NULL, NULL, ui_font);
++    int left = MAX(0, before - (field.width - 12));
++    field.drawmode = DRMODE_FG;
++    field.fg_pattern = colors[INK];
++    lcd_putsxy(-left, (17 - line_h) / 2, (const unsigned char *)wheel->text);
++    if (wheel->blink)
++        lcd_vline(before - left, 1, 15);
++    lcd_set_viewport(&vp);
++
++    if (wheel->letters)
++    {
++        int n = wheel->count;
++        for (int i = -4; i <= 4; i++)
++        {
++            char letter[8];
++            unsigned short ch = wheel->letters[((wheel->at + i) % n + n) % n];
++            bool space = ch == ' ';
++            *utf8encode(ch, (unsigned char *)letter) = 0;
++            int x = i < 0 ? 32 + (i + 4) * 24 : i > 0 ? 176 + (i - 1) * 24 : 140;
++            int color = i ? colors[INK] : colors[SEL_INK];
++            if (i == 0)
++            {
++                fill(&vp, 120, 56, 40, 38, colors[SEL]);
++                if (wheel->big_font >= 0 && !space)
++                    vp.font = wheel->big_font;
++                lcd_setfont(vp.font);
++            }
++            int h = font_get(vp.font)->height;
++            if (space) /* a low bracket */
++            {
++                int w = i ? 5 : 9;
++                fill(&vp, x - w, 80, w * 2, i ? 1 : 2, color);
++                fill(&vp, x - w, 76, i ? 1 : 2, 4, color);
++                fill(&vp, x + w - (i ? 1 : 2), 76, i ? 1 : 2, 4, color);
++            }
++            else
++            {
++                vp.drawmode = DRMODE_FG;
++                vp.fg_pattern = color;
++                lcd_putsxy(x - text_width(letter, vp.font) / 2, 75 - h / 2,
++                           (unsigned char *)letter);
++                vp.drawmode = DRMODE_SOLID;
++            }
++            vp.font = ui_font;
++            lcd_setfont(ui_font);
++        }
++    }
++    else
++    {
++        static const char help[] = "Turn the wheel to move in the text";
++        put(&vp, (p->width - text_width(help, ui_font)) / 2, 75 - line_h / 2,
++            p->width, colors[INK], help);
++    }
++    int x = 10 + wheel->group * 52;
++    fill(&vp, x + 2, 103, 46, 18, colors[SEL]);
++    put(&vp, x + (50 - text_width(wheel->label, ui_font)) / 2,
++        112 - line_h / 2, 50, colors[SEL_INK], wheel->label);
++    if (update)
++        lcd_update_viewport();
++    lcd_set_viewport(last_vp);
++}
++
++void popups_draw_wheel(const struct popups_wheel *w)
++{
++    wheel = w;
++    draw_wheel(true);
++}
++
++void popups_close_wheel(void)
++{
++    wheel = NULL;
++}
++
++/* ---- track info and Properties: lists of names, each followed by its value */
++
++static struct mp3entry *song;        /* the one that track info is about */
++static bool in_info;
++static struct gui_synclist *open_list;
++static enum current_activity open_activity;
++static char art_path[MAX_PATH];      /* the song that the cover is from */
++static const fb_data *art;
++static int art_w, art_h;
++
++static void close_details(void)
++{
++    if (open_list)
++        dirty = true;
++    open_list = NULL;
++}
++
++void popups_info_open(struct mp3entry *id3)
++{
++    in_info = true;
++    song = id3;
++    art_path[0] = 0;
++    art = NULL;
++}
++
++void popups_info_closed(void)
++{
++    in_info = false;
++    song = NULL;
++    close_details();
++}
++
++/* The cover, in the order that the user chose in Rockbox's settings */
++static bool read_art(const char *file)
++{
++    struct bitmap bm;
++    uintptr_t from = ALIGN_UP((uintptr_t)((uint16_t *)file_data + file_words), 16);
++    int size = (uintptr_t)(file_data + MAX_PIXELS) - from;
++    const int format = FORMAT_NATIVE | FORMAT_DITHER | FORMAT_RESIZE |
++                       FORMAT_KEEP_ASPECT;
++    int rc;
++    memset(&bm, 0, sizeof(bm));
++    bm.width = bm.height = ART_SIZE;
++    bm.data = (unsigned char *)from;
++    if (!file)
++    {
++        int fd = open(song->path, O_RDONLY);
++        if (fd < 0)
++            return false;
++        lseek(fd, song->albumart.pos, SEEK_SET);
++        rc = clip_jpeg_fd(fd, song->albumart.type, song->albumart.size, &bm,
++                          size, format, NULL);
++        close(fd);
++    }
++    else
++    {
++        size_t len = strlen(file);
++        if (len > 4 && strcasecmp(file + len - 4, ".bmp"))
++            rc = read_jpeg_file(file, &bm, size, format, NULL);
++        else
++            rc = read_bmp_file(file, &bm, size, format, NULL);
++    }
++    if (rc <= 0 || bm.width <= 0 || bm.height <= 0 ||
++        bm.width > ART_SIZE || bm.height > ART_SIZE)
++        return false;
++    art = (const fb_data *)bm.data;
++    art_w = bm.width;
++    art_h = bm.height;
++    return true;
++}
++
++static void find_art(void)
++{
++    static const struct dim dim = { ART_SIZE, ART_SIZE };
++    char file[MAX_PATH];
++    if (!strcmp(art_path, song->path))
++        return;
++    strmemccpy(art_path, song->path, sizeof(art_path));
++    art = NULL;
++    if (global_settings.album_art == AA_OFF)
++        return;
++    bool files_first = global_settings.album_art == AA_PREFER_IMAGE_FILE;
++    for (int i = 0; i < 2 && !art; i++)
++    {
++        if ((i == 0) == files_first)
++        {
++            if (find_albumart(song, file, sizeof(file), &dim))
++                read_art(file);
++        }
++        else if (song->has_embedded_albumart &&
++                 (song->albumart.type & AA_CLEAR_FLAGS_MASK) == AA_TYPE_JPG)
++            read_art(NULL);
++    }
++}
++
++/* Item i of a list; a name comes without its brackets */
++static const char *item(struct gui_synclist *list, int i, char *buffer, int size)
++{
++    const char *text = P2STR((const unsigned char *)
++              list->callback_get_item_name(i, list->data, buffer, size));
++    if (!text)
++        return "";
++    if (i % 2 == 0 && text[0] == '[')
++    {
++        int len = strlen(text);
++        memmove(buffer, text + 1, len);
++        if (len > 2)
++            buffer[len - 2] = 0;
++        text = buffer;
++    }
++    return text;
++}
++
++static bool is_field(struct gui_synclist *list, int field, int lang)
++{
++    char buffer[MAX_PATH];
++    return field * 2 < list->nb_items &&
++           !strcmp(item(list, field * 2, buffer, sizeof(buffer)), str(lang));
++}
++
++/* The field with which the second tab begins; 0: there is one tab */
++static int second_tab(struct gui_synclist *list)
++{
++    if (!in_info)
++        return 0;
++    for (int i = 1; i * 2 < list->nb_items; i++)
++        if (is_field(list, i, LANG_FORMAT) || is_field(list, i, LANG_ID3_BITRATE) ||
++            is_field(list, i, LANG_FILESIZE) || is_field(list, i, LANG_ID3_PATH))
++            return i;
++    return 0;
++}
++
++static bool is_details(struct gui_synclist *list)
++{
++    if (!loaded || !details_kind || list->selected_size != 2 ||
++        !viewportmanager_theme_shown(SCREEN_MAIN))
++        return false;
++    const char *title = list->title;
++    return (in_info && title == (const char *)str(LANG_TRACK_INFO)) ||
++           (get_current_activity() == ACTIVITY_PLUGIN && title &&
++            (title == (const char *)str(LANG_PROPERTIES_FILE_PROPERTIES) ||
++             title == (const char *)str(LANG_PROPERTIES_DIRECTORY_PROPERTIES)));
++}
++
++/* A name and its value; the value, or all of it, shows that it is selected */
++static void draw_field(struct viewport *vp, struct gui_synclist *list, int field,
++                       int name_x, int name_w, int x, int y, int width, int row_h,
++                       bool whole)
++{
++    char buffer[MAX_PATH];
++    bool selected = list->selected_item / 2 == field;
++    int text_y = y + (row_h - font_get(vp->font)->height) / 2;
++    int from = whole ? name_x - 6 : x - 3;
++    if (selected)
++        fill(vp, from, y, x + width - from, row_h, colors[SEL]);
++    if (name_w)
++        put(vp, name_x, text_y, name_w, colors[selected && whole ? SEL_INK : INK],
++            item(list, field * 2, buffer, sizeof(buffer)));
++    put(vp, x, text_y, width - 3, colors[selected ? SEL_INK : INK],
++        item(list, field * 2 + 1, buffer, sizeof(buffer)));
++}
++
++/* First of the rows to show, so that the selected one is among them */
++static int first_row(int selected, int count, int rows)
++{
++    return MAX(0, MIN(selected - rows / 2, count - rows));
++}
++
++static void draw_thumb(struct viewport *vp, int x, int y, int w, int h,
++                       int first, int rows, int count)
++{
++    if (count <= rows)
++        return;
++    int size = MAX(10, h * rows / count);
++    y += (h - size) * first / (count - rows);
++    fill(vp, x, y, w, size, colors[EDGE]);
++    fill(vp, x, y, w - 1, size - 1, colors[LIGHT]);
++    fill(vp, x + 1, y + 1, w - 2, size - 2, colors[DARK]);
++    fill(vp, x + 1, y + 1, w - 3, size - 3, colors[FACE]);
++}
++
++static void draw_tabs(struct viewport *vp, struct gui_synclist *list, int count,
++                      int selected)
++{
++    char buffer[MAX_PATH];
++    int second = second_tab(list), from = 0, to = count;
++    int line_h = font_get(vp->font)->height;
++    draw_picture(TABS, 0, 0);
++    if (!second)
++        draw_picture(TAB1, 8, 24);
++    else if (selected >= second)
++    {
++        draw_picture(TAB2, 8, 24);
++        from = second;
++    }
++    else
++        to = second;
++
++    /* a song's title, or the name of a file or folder, beside the icon */
++    const char *name = "";
++    if (from == 0 && is_field(list, 0, LANG_ID3_TITLE))
++    {
++        bool on = selected == 0;
++        name = item(list, 1, buffer, sizeof(buffer));
++        if (on)
++            fill(vp, 51, 71 - line_h / 2, MIN(text_width(name, vp->font), 240) + 6,
++                 line_h, colors[SEL]);
++        put(vp, 54, 71 - line_h / 2, 240, colors[on ? SEL_INK : INK], name);
++        from = 1;
++    }
++    else
++    {
++        if (song)
++            name = song->path;
++        else if (!in_info)
++        {   /* its folder and its name are two values, or it is a folder */
++            bool file = is_field(list, 1, LANG_PROPERTIES_FILENAME);
++            name = item(list, file ? 3 : 1, buffer, sizeof(buffer));
++        }
++        const char *slash = strrchr(name, '/');
++        put(vp, 54, 71 - line_h / 2, 240, colors[INK], slash ? slash + 1 : name);
++    }
++    int row_h = MAX(16, line_h), rows = 80 / row_h, n = to - from;
++    int first = first_row(MAX(0, selected - from), n, rows);
++    for (int i = 0; i < rows && first + i < n; i++)
++        draw_field(vp, list, from + first + i, 20, second ? 88 : 106,
++                   second ? 114 : 132, 96 + i * row_h,
++                   (n > rows ? 286 : 296) - (second ? 114 : 132), row_h, false);
++    draw_thumb(vp, 289, 97, 9, 78, first, rows, n);
++    if (second)
++    {
++        const char *next = from >= second ? "Next = Song" : "Next = File";
++        put(vp, 301 - text_width(next, vp->font), 187, 150, colors[INK], next);
++    }
++}
++
++static void draw_cover(struct viewport *vp, struct gui_synclist *list, int count,
++                       int selected)
++{
++    static const int in_field[3] = { LANG_ID3_TITLE, LANG_ID3_ARTIST, LANG_ID3_ALBUM };
++    int rest[40], n = 0, at = 0;
++    int line_h = font_get(vp->font)->height;
++    draw_picture(COVER, 0, 0);
++    find_art();
++    if (art)
++    {
++        fill(vp, 12, 29, ART_SIZE, ART_SIZE, colors[DARK]);
++        lcd_bitmap(art, 12 + (ART_SIZE - art_w) / 2, 29 + (ART_SIZE - art_h) / 2,
++                   art_w, art_h);
++    }
++    else
++        draw_picture(DISC, 12, 29);
++    for (int i = 0; i < count; i++)
++    {
++        int place = -1;
++        for (int k = 0; k < 3; k++)
++            if (is_field(list, i, in_field[k]))
++                place = k;
++        if (place >= 0)
++            draw_field(vp, list, i, 0, 0, 133, 42 + place * 37, 168, 15, false);
++        else if (n < (int)ARRAYLEN(rest))
++        {
++            if (i == selected)
++                at = n;
++            rest[n++] = i;
++        }
++    }
++    /* the others, four at a time */
++    char buffer[MAX_PATH];
++    int row_h = MIN(18, MAX(16, line_h));
++    for (int i = at / 4 * 4, k = 0; k < 4 && i < n; i++, k++)
++    {
++        int x = 12 + k % 2 * 150, w = k % 2 ? 142 : 144;
++        int name_w = MIN(80, 6 + text_width(item(list, rest[i] * 2, buffer,
++                                            sizeof(buffer)), vp->font));
++        draw_field(vp, list, rest[i], x, name_w, x + MAX(name_w, 54) + 2,
++                   150 + k / 2 * row_h, w - MAX(name_w, 54) - 2, row_h, false);
++    }
++}
++
++static void draw_table(struct viewport *vp, struct gui_synclist *list, int count,
++                       int selected)
++{
++    int row_h = MAX(17, font_get(vp->font)->height), rows = 136 / row_h;
++    int first = first_row(selected, count, rows);
++    draw_picture(TABLE, 0, 0);
++    for (int i = 0; i < rows && first + i < count; i++)
++        draw_field(vp, list, first + i, 14, 80, 105, 45 + i * row_h, 186, row_h, true);
++    draw_thumb(vp, 292, 41, 14, 127, first, rows, count);
++}
++
++static void draw_details(struct gui_synclist *list, bool update)
++{
++    if (!may_draw())
++        return;
++    struct viewport vp;
++    whole_screen(&vp);
++    vp.x = WINDOW_X;
++    vp.y = WINDOW_Y;
++    int kind = details_kind;
++    if (kind == 2 && !song)
++        kind = 3; /* only a song has a cover */
++    const struct picture *p = &pictures[kind == 1 ? TABS : kind == 2 ? COVER : TABLE];
++    vp.width = p->width;
++    vp.height = p->height;
++    int count = list->nb_items / 2, selected = list->selected_item / 2;
++    lcd_scroll_stop();
++    struct viewport *last_vp = lcd_set_viewport(&vp);
++    if (kind == 1)
++        draw_tabs(&vp, list, count, selected);
++    else if (kind == 2)
++        draw_cover(&vp, list, count, selected);
++    else
++        draw_table(&vp, list, count, selected);
++    if (update)
++        lcd_update_viewport();
++    lcd_set_viewport(last_vp);
++}
++
++bool popups_list(struct gui_synclist *list)
++{
++    if (!is_details(list))
++    {
++        close_details();
++        return false;
++    }
++    if (!open_list)
++    {   /* the title of the list before goes from what is around the window */
++        open_list = list;
++        open_activity = get_current_activity();
++    }
++    open_list = list;
++    draw_details(list, true);
++    return true;
++}
++
++bool popups_list_button(struct gui_synclist *list, int action)
++{
++    int button = 0;
++    if (action != ACTION_STD_OK || open_list != list || details_kind != 1 ||
++        !is_details(list))
++        return false;
++    get_action_statuscode(&button);
++    int second = second_tab(list);
++    if (!(button & BUTTON_RIGHT) || !second)
++        return false;
++    gui_synclist_select_item(list, list->selected_item / 2 >= second ? 0 : second * 2);
++    draw_details(list, true);
++    return true;
++}
++
++/* The theme was drawn again, but not yet shown: what lies over it */
++void popups_over_theme(void)
++{
++    if (!viewportmanager_theme_shown(SCREEN_MAIN))
++        return;
++    if (wheel)
++        draw_wheel(false);
++    else if (open_list && open_activity == get_current_activity())
++        draw_details(open_list, false);
++}
 diff --git a/apps/gui/popups.h b/apps/gui/popups.h
 new file mode 100644
-index 00000000..ad6d2fb6
+index 00000000..2e529dc8
 --- /dev/null
 +++ b/apps/gui/popups.h
-@@ -0,0 +1,26 @@
-+/* Added for Desktop95, December 2026: questions and messages as small windows.
+@@ -0,0 +1,55 @@
++/* Added for Desktop95, December 2026: questions and messages as small windows,
++ * a letter wheel, track info and Properties.
 + * GPL version 2 or later, like the rest of Rockbox. See popups.c. */
 +#ifndef _GUI_POPUPS_H_
 +#define _GUI_POPUPS_H_
 +
 +#include <stdbool.h>
 +#include "yesno.h"
++#include "list.h"
++#include "metadata.h"
 +
 +/* Reads the pictures of the theme in use, if it has them */
 +void popups_load(void);
@@ -1469,6 +2110,32 @@ index 00000000..ad6d2fb6
 +void popups_question_closed(void);
 +/* Draws the screen again if a message covered more than the list */
 +void popups_clean(void);
++
++/* The letter wheel: a small window to type in, in place of the keyboard */
++struct popups_wheel
++{
++    const char *text;
++    int cursor;                    /* in characters */
++    bool blink;
++    const unsigned short *letters; /* NULL: the wheel moves the cursor */
++    int count, at;
++    int group;                     /* which of the five buttons */
++    const char *label;             /* what is on it */
++    int big_font;                  /* for the letter in the middle, or -1 */
++};
++bool popups_has_wheel(void);
++void popups_draw_wheel(const struct popups_wheel *w); /* w has to stay */
++void popups_close_wheel(void);
++
++/* While track info is open. id3: NULL if it is about more than one song. */
++void popups_info_open(struct mp3entry *id3);
++void popups_info_closed(void);
++/* Draws track info and Properties. False: it is another list. */
++bool popups_list(struct gui_synclist *list);
++/* Whether a button was one for the tabs */
++bool popups_list_button(struct gui_synclist *list, int action);
++/* Draws an open window over a theme that was drawn again */
++void popups_over_theme(void);
 +
 +#endif
 diff --git a/apps/gui/skin_engine/skin_engine.c b/apps/gui/skin_engine/skin_engine.c
@@ -1491,6 +2158,27 @@ index f54d1bc7..8e1f9cc2 100644
 +
      if (audio_status() & AUDIO_STATUS_PLAY)
          audio_stop();
+ 
+diff --git a/apps/gui/skin_engine/skin_render.c b/apps/gui/skin_engine/skin_render.c
+index 2f00daba..39902c50 100644
+--- a/apps/gui/skin_engine/skin_render.c
++++ b/apps/gui/skin_engine/skin_render.c
+@@ -51,6 +51,7 @@
+ #include "list.h"
+ #include "wps.h"
+ #include "strmemccpy.h"
++#include "popups.h"
+ 
+ #define MAX_LINE 1024
+ 
+@@ -936,6 +937,8 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
+     }
+     /* Restore the default viewport */
+     display->set_viewport_ex(NULL, VP_FLAG_VP_SET_CLEAN);
++    if (gwps == skin_get_gwps(CUSTOM_STATUSBAR, SCREEN_MAIN))
++        popups_over_theme(); /* Desktop95 */
+     display->update();
+ }
  
 diff --git a/apps/gui/skin_engine/skin_tokens.c b/apps/gui/skin_engine/skin_tokens.c
 index e44544a2..7088f8a0 100644
@@ -2049,3 +2737,200 @@ index 454ff907..9d7f203d 100644
      settings_apply_skins();
      CHART(">settings_apply_skins");
  }
+diff --git a/apps/recorder/keyboard.c b/apps/recorder/keyboard.c
+index 0b85918d..1a24e957 100644
+--- a/apps/recorder/keyboard.c
++++ b/apps/recorder/keyboard.c
+@@ -38,6 +38,8 @@
+ #include "file.h"
+ #include "splash.h"
+ #include "core_alloc.h"
++#include "popups.h"
++#include "rbpaths.h"
+ 
+ #ifndef O_BINARY
+ #define O_BINARY 0
+@@ -140,6 +142,7 @@ struct edit_state
+ 
+ static struct keyboard_parameters kbd_param[NB_SCREENS];
+ static bool kbd_loaded = false;
++static bool kbd_custom = false; /* Desktop95: letters from a file */
+ 
+ #ifdef HAVE_MORSE_INPUT
+ /* FIXME: We should put this to a configuration file. */
+@@ -229,6 +232,7 @@ int load_kbd(unsigned char* filename)
+     if (filename == NULL)
+     {
+         kbd_loaded = false;
++        kbd_custom = false;
+         return 0;
+     }
+ 
+@@ -282,6 +286,7 @@ int load_kbd(unsigned char* filename)
+ 
+     close(fd);
+     kbd_loaded = true;
++    kbd_custom = true;
+ 
+     if (max_line_len < line_len)
+         max_line_len = line_len;
+@@ -406,8 +411,131 @@ static void kbd_move_picker_horizontal(struct keyboard_parameters *pm,
+ static void kbd_move_picker_vertical(struct keyboard_parameters *pm,
+                                      struct edit_state *state, int dir);
+ 
++/* Desktop95: a small window in which the wheel turns through the letters.
++ * Select types, left deletes, right goes on to other letters, play is done. */
++static const struct { const char *label; const char *letters; } wheel_groups[] =
++{
++    { "abc",  "abcdefghijklmnopqrstuvwxyz " },
++    { "ABC",  "ABCDEFGHIJKLMNOPQRSTUVWXYZ " },
++    { "123",  "0123456789.,-_'!?&()+=#%@$~[]{};:/\"*<>|\\^` " },
++    { "éü&",  "àáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿßÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞ¡¿«»°²³¼½¾±×÷¢£¥§©® " },
++    { "Move", NULL }, /* the wheel moves the cursor */
++};
++#define WHEEL_FONT FONT_DIR "/35-Adobe-Helvetica-Bold.fnt"
++
++static int kbd_wheel(struct edit_state *state)
++{
++    unsigned short letters[100];
++    struct popups_wheel wheel = { .text = state->text, .blink = true };
++    int result = 1, step = 0;
++    bool shown = viewportmanager_theme_shown(SCREEN_MAIN);
++    if (!shown)
++        lcd_clear_display();
++    lcd_update();
++    wheel.big_font = font_load(WHEEL_FONT);
++
++    /* a file keeps its ending, so begin in front of it */
++    const char *dot = strrchr(state->text, '.');
++    if (dot && dot != state->text && strlen(dot) >= 3 && strlen(dot) <= 5 &&
++        !strchr(dot, ' ') && !strchr(dot, '/'))
++    {
++        state->editpos = 0;
++        for (const char *p = state->text; p < dot; p += utf8seek((const unsigned char *)p, 1))
++            state->editpos++;
++    }
++
++    for (int group = -1; result > 0; )
++    {
++        if (group != wheel.group)
++        {
++            group = wheel.group;
++            const unsigned char *p = (const unsigned char *)wheel_groups[group].letters;
++            wheel.label = wheel_groups[group].label;
++            wheel.letters = p ? letters : NULL;
++            wheel.at = wheel.count = 0;
++            while (p && *p && wheel.count < (int)ARRAYLEN(letters))
++                p = utf8decode(p, &letters[wheel.count++]);
++        }
++        state->len_utf8 = utf8length(state->text);
++        wheel.cursor = state->editpos;
++        popups_draw_wheel(&wheel);
++
++        int button = get_action(CONTEXT_KEYBOARD, HZ/2);
++        wheel.blink = button != ACTION_NONE || !wheel.blink;
++        state->changed = 0;
++        step = 0;
++        switch (button)
++        {
++            case ACTION_KBD_DOWN:
++                step = 1;
++                break;
++            case ACTION_KBD_UP:
++                step = -1;
++                break;
++            case ACTION_KBD_SELECT:
++                if (wheel.letters)
++                    kbd_inschar(state, letters[wheel.at]);
++                break;
++            case ACTION_KBD_LEFT:
++            case ACTION_KBD_BACKSPACE:
++                kbd_backspace(state);
++                break;
++            case ACTION_KBD_RIGHT:
++                wheel.group = (wheel.group + 1) % ARRAYLEN(wheel_groups);
++                if (global_settings.talk_menu)
++                    talk_spell(wheel_groups[wheel.group].label, false);
++                break;
++            case ACTION_KBD_DONE:
++                result = 0;
++                break;
++            case ACTION_KBD_ABORT:
++                result = -1;
++                break;
++            default:
++                default_event_handler(button);
++                break;
++        }
++        if (step && wheel.letters)
++        {
++            wheel.at = (wheel.at + step + wheel.count) % wheel.count;
++            state->changed = CHANGED_PICKER;
++        }
++        else if (step)
++            state->editpos = MAX(0, MIN(state->editpos + step, state->len_utf8));
++        if (global_settings.talk_menu)
++        {
++            if (state->changed == CHANGED_PICKER)
++                kbd_spellchar(letters[wheel.at]);
++            else if (state->changed == CHANGED_TEXT)
++                talk_spell(state->text, false);
++        }
++    }
++
++    popups_close_wheel();
++    if (wheel.big_font >= 0)
++        font_unload(wheel.big_font);
++    if (result < 0)
++        splash(HZ/2, ID2P(LANG_CANCEL));
++    /* the screen below is drawn again, as after Rockbox's own keyboard */
++    viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
++    lcd_clear_display();
++    viewportmanager_theme_undo(SCREEN_MAIN, false);
++    return result;
++}
++
+ int kbd_input(char* text, int buflen, unsigned short *kbd)
+ {
++    if (!kbd && !kbd_custom && popups_has_wheel())
++    {
++        struct edit_state wheel_state;
++        memset(&wheel_state, 0, sizeof(wheel_state));
++        wheel_state.text = text;
++        wheel_state.buflen = buflen;
++        wheel_state.editpos = utf8length(text);
++        if (global_settings.talk_menu)
++            talk_spell(text, true);
++        return kbd_wheel(&wheel_state);
++    }
+     bool done = false;
+     struct keyboard_parameters * const param = kbd_param;
+     struct edit_state state;
+diff --git a/apps/screens.c b/apps/screens.c
+index b5c38755..a09d8aa3 100644
+--- a/apps/screens.c
++++ b/apps/screens.c
+@@ -49,6 +49,7 @@
+ #include "screen_access.h"
+ #include "list.h"
+ #include "yesno.h"
++#include "popups.h"
+ #include "backdrop.h"
+ #include "viewport.h"
+ #include "language.h"
+@@ -795,6 +796,7 @@ bool browse_id3_ex(struct mp3entry *id3, struct playlist_info *playlist,
+                               curr_activity != ACTIVITY_PLAYLISTVIEWER;
+     if (is_curr_track_info)
+         push_current_activity(ACTIVITY_ID3SCREEN);
++    popups_info_open(track_ct > 1 ? NULL : id3); /* Desktop95 */
+ refresh_info:
+     info.count = 0;
+     info.playlist_display_index = playlist_display_index;
+@@ -869,6 +871,7 @@ refresh_info:
+     }
+     FOR_NB_SCREENS(i)
+         screens[i].scroll_stop(); /* when custom lists are used */
++    popups_info_closed();
+ 
+     if (is_curr_track_info)
+         pop_current_activity();

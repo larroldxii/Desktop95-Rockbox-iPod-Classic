@@ -54,7 +54,7 @@ def look(suf):
         for f in m["fonts"]:
             fonts.setdefault(f,bdf(f,126)); files[f]=base64.b64encode(open(os.path.join(lists,"out-roles"+suf+"/fonts",f+".fnt"),"rb").read()).decode()
     # the windows for questions and messages, which the editor packs for the custom Rockbox
-    img.update({f[:-4]:b64(f"../popups/{f}") for f in sorted(os.listdir(os.path.join(rb,"../popups")))})
+    img.update({f[:-4]:b64(f"../popups/{f}",root) for f in sorted(os.listdir(os.path.join(root,"../popups")))})
     # CD Player styles, the same way: a .wps, pictures and fonts, and what the preview draws
     play=json.loads(parts(open(os.path.join(players,"players-roles"+suf+".json")).read()))
     for k,m in play.items():

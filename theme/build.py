@@ -430,6 +430,44 @@ def popups():
     d.rounded_rectangle((0,0,67,y),5,fill=Y,outline=BK); d.polygon([(38,y),(50,y),(50,y+11)],fill=Y); d.line((38,y,50,y+11),fill=BK); d.line((50,y,50,y+11),fill=BK); d.line((39,y,49,y),fill=Y)
     d.ellipse((9,9,24,24),fill=BLUE); d.rectangle((16,12,17,13),fill=WH); d.rectangle((16,15,17,21),fill=WH); im.save(os.path.join(out,"pop-tray.bmp"))
 popups()
+# ---- the letter wheel and the windows for track info and Properties, for the custom build of Rockbox too. It writes the letters and
+# values, so the places here are also in popups.c, and in the editor's preview.
+def boxes():
+    out=os.path.join(RB,"../popups"); W_,H_=314,210; fb=FB
+    def new(w,h,t=None):
+        im=Image.new("RGB",(w,h),FACE); d=ImageDraw.Draw(im)
+        if t: d.rectangle((0,0,w,h),fill=KEY); raised(d,0,0,w-1,h-1); caption(d,3,3,w-4,20); captitle(d,8 if LOOK!="31" else 24,4,t,fb,3,w-4)
+        return im,d
+    mid=lambda d,x,y,w,t:d.text((x+(w-round(F.getlength(t)))//2,y),t,font=F,fill=INK)
+    right=lambda d,x,y,t:d.text((x-round(F.getlength(t)),y),t,font=F,fill=INK)
+    done=lambda im,n:im.save(os.path.join(out,f"pop-{n}.bmp"))
+    im,d=new(280,150,"Enter a name"); sunken(d,10,26,269,46); sunken(d,10,54,269,95)
+    for i,t in enumerate(("abc","ABC","123","\u00e9\u00fc&","Move")): raised(d,10+i*52,101,61+i*52-2,122); mid(d,10+i*52,104,50,t)
+    d.text((12,129),"Back = Delete",font=F,fill=INK); mid(d,0,129,284,"Play = OK"); right(d,268,129,"Next = More"); done(im,"keys")
+    def sheet(d,x0,y0,x1,y1): # the page behind the tabs, with the edge of a button
+        if LOOK=="95": return raised(d,x0,y0,x1,y1)
+        d.rectangle((x0,y0,x1,y1),fill=FACE,outline=(0,60,116) if LOOK=="xp" else HI if LOOK=="98" else EDGE)
+        if LOOK=="98": d.line((x0,y1,x1,y1,x1,y0),fill=SHADE)
+    # the tabs: the whole window with the first one in front, then only the strip of tabs with the second one in front, and with one tab
+    def strip(im,names,on):
+        d=ImageDraw.Draw(im); d.rectangle((8,24,305,51),fill=FACE); page=Image.new("RGB",(298,133),FACE); sheet(ImageDraw.Draw(page),0,0,297,132); im.paste(page.crop((0,0,298,10)),(8,46)); x=8
+        for i,t in enumerate(names):
+            y=26 if i==on else 29; tab=Image.new("RGB",(70,40),FACE); raised(ImageDraw.Draw(tab),0,0,69,39); im.paste(tab.crop((0,0,70,(48 if i==on else 46)-y)),(x,y)); mid(d,x,y+3,70,t); x+=70
+    im,d=new(W_,H_,"Properties"); sheet(d,8,46,305,178)
+    strip(im,("Song","File"),0)
+    d.polygon([(20,54),(38,54),(45,61),(45,85),(20,85)],fill=WH,outline=BK); d.line((38,54,38,61,45,61),fill=BK); c=(0,0,192)
+    d.ellipse((25,75,31,80),fill=c); d.ellipse((34,73,40,78),fill=c); d.line((31,77,31,66,40,64,40,75),fill=c,width=2)
+    d.line((18,91,295,91),fill=SHADE); d.line((18,92,295,92),fill=HI); d.text((12,187),"Back = Close",font=F,fill=INK); done(im,"tabs")
+    strip(im,("Song","File"),1); done(im.crop((8,24,306,52)),"tab2"); strip(im,("General",),0); done(im.crop((8,24,306,52)),"tab1")
+    im,d=new(W_,H_,"Track Info"); sunken(d,10,27,119,136); d.line((10,144,303,144),fill=SHADE); d.line((10,145,303,145),fill=HI)
+    for i,t in enumerate(("Title","Artist","Album")): d.text((128,24+i*37),t,font=F,fill=INK); sunken(d,127,39+i*37,303,59+i*37)
+    d.text((12,189),"Back = Close",font=F,fill=INK); right(d,301,189,"Select = Whole text"); done(im,"art")
+    im=Image.new("RGB",(106,106),DK); d=ImageDraw.Draw(im); cd(d,13,13,40); done(im,"disc")
+    im,d=new(W_,H_,"Properties"); sunken(d,6,24,307,184); raised(d,8,26,98,43); raised(d,99,26,291,43); d.text((14,27),"Property",font=F,fill=INK); d.text((105,27),"Value",font=F,fill=INK)
+    raised(d,292,26,305,40); raised(d,292,168,305,182); d.rectangle((292,41,305,167),fill=LIGHT)
+    for i in range(4): d.line((298-i,31+i,298+i,31+i),fill=INK); d.line((298-i,177-i,298+i,177-i),fill=INK)
+    d.text((12,189),"Back = Close",font=F,fill=INK); right(d,301,189,"Select = Whole text"); done(im,"table")
+boxes()
 # Rockbox's own screens, such as the USB screen, wipe themselves back to the backdrop. So the paper of the lists is painted
 # on the backdrop (%VB) and not only over it. Without paper, the USB screen (21) gets a window instead.
 SCREEN="%?if(%cs, =, 21)<Connected to PC|%?if(%cs, =, 10)<Quick Screen|%?if(%cs, =, 3)<Recording| >>>"     # their title, where a list has its own

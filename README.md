@@ -59,9 +59,13 @@ The Hi-Fi level meters follow the music on each side and the volume, here turned
 
 ![The Quick Screen in five looks and a dark color scheme](screenshots/quick-screen.png)
 
-**Questions and messages** can be small windows too. When the iPod asks something, such as before it deletes a file, the window has two buttons or one line, or stays as Rockbox draws it. Short messages are a window or a balloon at the taskbar, and long jobs show a progress bar. You choose both in the Styles tab. They need the custom build of Rockbox that comes with the full-screen startup picture (below). If you put that on your iPod with version 2.9.0 or older, put it on again, then open and save your theme.
+**Questions and messages** can be small windows too. When the iPod asks something, such as before it deletes a file, the window has two buttons or one line, or stays as Rockbox draws it. Short messages are a window or a balloon at the taskbar, and long jobs show a progress bar. You choose both in the Styles tab. They need the custom build of Rockbox that comes with the full-screen startup picture (below). If you put that on your iPod with version 2.10.0 or older, put it on again, then open and save your theme.
 
 ![Questions, messages and a progress bar in different looks](screenshots/messages.png)
+
+**Track info, Properties and the keyboard** are windows as well, with the same custom build. Track info and Properties have tabs, the album cover or a table. To type a name, turn the wheel to a letter and press Select. Back deletes, Next goes on to capitals, numbers, accents and moving in the text, Play is OK and Menu cancels. Both can stay as Rockbox draws them.
+
+![The letter wheel, and track info with tabs, a cover and a table](screenshots/details.png)
 
 ![Choosing the four settings in the app](screenshots/quick-screen-app.png)
 
@@ -81,7 +85,7 @@ The apps can also replace the logo Rockbox shows while it starts, with one of th
 
 ![The logo and the Starting iPod window over a design and over a picture](screenshots/startup-options.png)
 
-**Full screen** needs Rockbox 4.0 on the iPod. The app swaps Rockbox's program file, `.rockbox/rockbox.ipod`, for a [custom build of Rockbox 4.0](app/rockbox/README.md) that comes with it. The bar in the "Starting iPod" window really fills up while Rockbox starts, the lock screen works everywhere, and questions and messages can be small windows. It can also play a short startup sound. The build differs from normal Rockbox 4.0 only in those things and the version name. **This custom build has been tested in simulators only, not yet on a real iPod.**
+**Full screen** needs Rockbox 4.0 on the iPod. The app swaps Rockbox's program file, `.rockbox/rockbox.ipod`, for a [custom build of Rockbox 4.0](app/rockbox/README.md) that comes with it. The bar in the "Starting iPod" window really fills up while Rockbox starts, the lock screen works everywhere, and questions, messages, track info and the keyboard can be windows. It can also play a short startup sound. The build differs from normal Rockbox 4.0 only in those things and the version name. **This custom build has been tested in simulators only, not yet on a real iPod.**
 
 ![The progress bar filling up](screenshots/startup-bar.gif)
 
@@ -104,7 +108,7 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 | A theme saved with the app | Yes, both iPods | Yes, an iPod Classic (Command Prompt list style, own wallpaper) |
 | Newer screens: looks, lock screens, Quick Screen, level meters and spectrum | Yes, both iPods | Not confirmed yet |
 | 5th gen iPod (iPod Video) | Yes | Not confirmed yet |
-| Custom Rockbox: full-screen startup, progress bar, startup sound, lock screen in menus, question and message windows | Yes, both iPods | **Not confirmed yet** |
+| Custom Rockbox: full-screen startup, progress bar, startup sound, lock screen in menus, question, message, track info and keyboard windows | Yes, both iPods | **Not confirmed yet** |
 | Startup strip | Yes, on program files built from source | Not confirmed yet |
 | Windows app | File handling and the editor, on Linux | Not confirmed yet, setup check included |
 | Android app | The editor, in a browser | Not confirmed yet, setup check included |
@@ -115,9 +119,9 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-2.10.0-Setup.exe) (2.10.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-2.10.0.exe) (2.10.0): just run it.
-- [Android app](downloads/Desktop95-2.10.0.apk) (2.10.0)
+- [Windows setup](downloads/Desktop95-2.11.0-Setup.exe) (2.11.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-2.11.0.exe) (2.11.0): just run it.
+- [Android app](downloads/Desktop95-2.11.0.apk) (2.11.0)
 - [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 
