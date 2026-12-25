@@ -397,35 +397,53 @@ wps=f"""# Desktop 95 - CD Player, 320x240
 # icon number carried by each main menu row in Rockbox 4.0 -> picture. %?LI starts at 1; the last slot is icon 0 (Database)
 M={29:0,28:11,20:4,21:5,2:6,9:7,24:8,10:9}
 def pick(f): return "%?LI<"+"|".join([f"%?mp<{f(3)}|{f(2)}|{f(2)}|{f(2)}|{f(2)}>" if i==25 else f(M.get(i,10)) for i in range(1,32)]+[f(1)])+">"
+# ---- the Quick Screen (hold Menu): a window with the four settings, each beside the button that changes it
+def quick():
+    im=Image.new("RGB",(272,169),KEY); d=ImageDraw.Draw(im); fb=font("14-Adobe-Helvetica-Bold"); os.remove(os.path.join(RB,"fonts","14-Adobe-Helvetica-Bold.fnt"))
+    raised(d,0,0,271,168); caption(d,3,3,268,20); captitle(d,8 if LOOK!="31" else 24,4,"Quick Settings",fb,3,268)
+    for i,(dx,dy) in enumerate(((0,-1),(-1,0),(1,0),(0,1))):
+        y=30+i*30; raised(d,10,y,31,y+19); cx,cy=20,y+9
+        for j in range(5): a,b=cx+dx*(2-j),cy+dy*(2-j); d.line((a-j*abs(dy),b-j*abs(dx),a+j*abs(dy),b+j*abs(dx)),fill=INK)
+        sunken(d,142,y-1,260,y+20); raised(d,242,y+1,258,y+18)
+        for j in range(4): d.line((247+j,y+8+j,253-j,y+8+j),fill=INK)
+    d.text((10,148),"Press Select to close.",font=F,fill=INK); return im
+save(quick(),"quick.bmp")
 # Rockbox's own screens, such as the USB screen, wipe themselves back to the backdrop. So the paper of the lists is painted
-# on the backdrop (%VB) and not only over it. Without paper, the USB and quick screens (21 and 10) get a window instead.
+# on the backdrop (%VB) and not only over it. Without paper, the USB screen (21) gets a window instead.
 SCREEN="%?if(%cs, =, 21)<Connected to PC|%?if(%cs, =, 10)<Quick Screen|%?if(%cs, =, 3)<Recording| >>>"     # their title, where a list has its own
 # Showing and hiding (%Vd) has to stay out of the %VB viewports: Rockbox would go on drawing there with the wrong source.
-# the window the quick screen gets, as rectangles in 314x210; the editor's preview draws it from this too
+# the window the USB screen gets, as rectangles in 314x210; the editor's preview draws it from this too
 FRAME=[["EDGE",0,0,314,210],["FACE",1,1,312,208]] if OLD else [["T1",0,0,314,210],["FACE",2,2,310,206]] if LOOK=="xp" else [["EDGE",0,0,314,210],["LIGHT",0,0,313,209],["SHADE",1,1,312,208],["HI",1,1,311,207],["FACE",2,2,310,206]]
 def backdrop(area,paper,ink,bar=18,hl=HL):
     x,y,w,h=area; dr=lambda *a:"%dr("+",".join(map(str,a))+")"
-    if paper: label="paper"; ui=""; art=f"%Vl(paper,{x},{y},{w},{h},-)%VB\n{dr(0,0,w,h,paper)}\n"; show="%?if(%cs, =, 1)<|%Vd(paper)%?if(%cs, =, 21)<%VI(usb)%Vd(usb)>>"
+    if paper: label="paper"; ui=""; art=f"%Vl(paper,{x},{y},{w},{h},-)%VB\n{dr(0,0,w,h,paper)}\n"; show="%?if(%cs, =, 1)<|%?if(%cs, =, 10)<%VI(quick)%Vd(quick)|%Vd(paper)%?if(%cs, =, 21)<%VI(usb)%Vd(usb)>>>"
     else:
         x,y,w,h=8,bar+10,304,198-bar; ink=hx(INK); paper=hx(FACE)
         art=(f"%Vl(window,3,3,314,210,-)%VB\n{"".join(dr(*r,hx(dict(EDGE=EDGE,LIGHT=LIGHT,SHADE=SHADE,HI=HI,FACE=FACE,T1=T1)[k])) for k,*r in FRAME)}{dr(3,3,308,bar,hl)}\n")
-        ui=f"%Vi(window,{x},{y},{w},{h},2)%Vf({ink})\n"; on_="%VI(window)%Vd(window)"; show=f"%?if(%cs, =, 1)<|%?if(%cs, =, 21)<%Vd(window)%VI(usb)%Vd(usb)|%?if(%cs, =, 10)<{on_}>>>"
+        ui=""; show="%?if(%cs, =, 1)<|%?if(%cs, =, 21)<%Vd(window)%VI(usb)%Vd(usb)|%?if(%cs, =, 10)<%VI(quick)%Vd(quick)>>>"
     # The USB screen's area is one pixel high and lies on a line. Rockbox's own cable picture is cut down to that line, the
     # keypad mode it writes comes out right below it, and the theme's picture (200x64) goes above, against the right edge.
     # The editor changes the picture's name in the note, and the first number to center the pictures that need it.
+    # The Quick Screen's area is one pixel high too, and Rockbox writes in the color of the window there. The theme writes
+    # the names and values itself; they are ERR when a button has no setting.
+    face,q,QX,QY=hx(FACE),"",24,28
+    for i,k in enumerate("TLRB"):
+        for x_,w_,bg,t,none in((40,98,FACE,k,"Not set"),(147,92,PAPER,k.lower()," ")): q+=f"%Vl(quick,{QX+x_},{QY+33+i*30},{w_},15,2)\n%Vs(gradient)%Vg({hx(bg)},{hx(bg)},{hx(INK)})%s%?if(%Q{k}, =, ERR)<{none}|%Q{t}>\n"
+    q=(f"%Vl(quick,{QX+16},{QY+164},240,3,-)%VB\n%dr(0,0,240,3,{face})\n%Vi(quick,{QX+16},{QY+165},240,1,2)%Vf({face})%Vb({face})\n"
+       f"%Vl(quick,{QX},{QY},272,169,-)\n%x(quick,quick.bmp,0,0)\n"+q)
     line=y+h-20; top=y+36; py=(line-top-64)//2
     return (f"# backdrop: the wallpaper, and what Rockbox's own screens are drawn on\n# USB picture: plug\n{show}\n%V(0,0,320,240,-)%VB\n%x(wall,wallpaper.bmp,0,0)\n{ui}{art}"
         f"%Vl(usb,{x},{y+6},{w},30,2)%VB%Vb({paper})%Vf({ink})\n%acEject the iPod on your PC\n%acbefore you unplug it.\n"
         f"%Vl(usb,{x+4},{line},{w-8},1,-)%VB\n%dr(0,0,{w-8},1,808080)\n%Vi(usb,{x+4},{line},{w-8},1,2)%Vf({ink})\n"
-        f"%Vl(usb,{x},{top},{w},{line-top},-)\n%x(cable,usb.bmp,{w-200},{py})\n# end of backdrop\n")
+        f"%Vl(usb,{x},{top},{w},{line-top},-)\n%x(cable,usb.bmp,{w-200},{py})\n{q}# end of backdrop\n")
 sbs=f"""# Desktop 95 - desktop, lists and taskbar, 320x240
 # HIGHLIGHT COLOR: replace every {HL} in this file with your color.
 # ICON NAMES: they are in the long line below "names under the icons".
 %wd
 %Fl(2,{U})
 {loads}%xl(B,battery-bar.bmp,0,0,12)
-{BARL}{BARD}# main menu: icons on the desktop. everything else: a plain list
-%?if(%cs, =, 1)<%VI(desk)%Lb(icon,{CW},{CH},tile)|%VI(list)%Lb(row,320,15)%Vd(t)>
+{BARL}{BARD}# main menu: icons on the desktop. Quick Screen (10): only its window. everything else: a plain list
+%?if(%cs, =, 10)<|%?if(%cs, =, 1)<%VI(desk)%Lb(icon,{CW},{CH},tile)|%VI(list)%Lb(row,320,15)%Vd(t)>>
 {backdrop((0,24,320,192),None,None)}%Vi(desk,0,4,320,212,2)%Vf({hx(WH)})
 %Vi(list,0,24,320,192,2)%Vf({hx(WH)})
 %Vl(icon,0,8,{CW},32,-)

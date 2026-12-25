@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="2.7.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
+const VERSION="2.8.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
 // The icon keys match icon-*.bmp; n = positions in T.names used for the label under it.
 const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["radio",[10]],["item",[]]];
 const SWATCHES=["#000080","#800000","#C04000","#806000","#006000","#006868","#0050A0","#4B0082","#800060","#404040","#000000","#A01040"];
@@ -332,7 +332,7 @@ const named=s=>s.replace(/^%V\((?!.*%VB)/gm,"%Vl(k,");
 function lockSbs(s,m){
   if(!m)return s;
   // What decides which lists and windows show has to come before the first viewport, because a hidden one isn't read.
-  const at=[];s=named(s).replace(/^%\?if\(%cs, =, 1\)<%VI\(desk\).*\n/m,t=>{at.push(t.trim());return""}).replace(/^(# USB picture:.*\n)(.*)\n/m,(_,a,t)=>{at.push(t);return a})
+  const at=[];s=named(s).replace(/^(?:%\?if\(%cs, =, 10\)<\|)?%\?if\(%cs, =, 1\)<%VI\(desk\).*\n/m,t=>{at.push(t.trim());return""}).replace(/^(# USB picture:.*\n)(.*)\n/m,(_,a,t)=>{at.push(t);return a})
     .replace("# end of backdrop\n",()=>`%Vi(lock,0,0,1,1,2)\n%Vl(lockrow,0,0,1,1,-)\n${m.skin}# end of backdrop\n`)
     .replace(/^(%Vl\(k,8,221,196,15,2\)\n%Vs\(gradient\)%Vg\([^)]*\))(.*)$/m,(_,a,t)=>a+NOTE+t+">");
   return s.replace(/^%Vl/m,t=>`# lock screen\n${m.load}${HELD}<%VI(lock)%Lb(lockrow,1,1)%Vd(lock)|%Vd(k)${at.join("%Vd(k)")}>\n# end of lock screen\n${t}`)}
@@ -374,6 +374,8 @@ function parseSbs(s,style){ // the template with holes is also the pattern that 
   const order=[],norm=t=>t.replace(/\r/g,"").trim();
   let known=norm(resize(T.lists[style]?.sbs||T.sbs,style));
   if(!s.includes("icon-radio"))known=known.replace(/%xl\(icon-radio,.*\n/,"").replace("%xd(icon-radio)","%xd(icon-item)").replace("{{N10}}","Open"); // from before version 1.6
+  // From before version 2.8, when lists stayed behind the Quick Screen.
+  if(!s.includes("%?if(%cs, =, 10)<|"))known=known.replace(/^# main menu: .*$/m,"# main menu: icons on the desktop. everything else: a plain list").replace(/^%\?if\(%cs, =, 10\)<\|(.*)>$/m,"$1");
   // From before version 1.7.1, when the first row painted the paper. That ran past the screen on the Recording screen.
   const L=T.lists[style],[,,aw,ah]=L?.area||[],paper=L?.paper?`%Vl(row,0,0,${aw},${ah},2)\n%?if(%LR, =, 1)<%dr(0,0,${aw},${ah},${L.paper})>\n`:"";
   // What is between these two lines is the same for everyone, and differs between versions.
