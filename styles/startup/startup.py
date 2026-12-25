@@ -11,7 +11,7 @@ def font(n):
     f=ImageFont.load(os.path.join(H,"tmp.pil"))
     for e in("pil","pbm"): os.remove(os.path.join(H,"tmp."+e))
     return f
-F=font("15-Adobe-Helvetica"); FB=font("14-Adobe-Helvetica-Bold"); BIG=font("27-Adobe-Helvetica-Bold"); T=font("16-Terminus")
+F=font("15-Adobe-Helvetica"); FB=font("14-Adobe-Helvetica-Bold"); BIG=font("27-Adobe-Helvetica-Bold"); MID=font("18-Adobe-Helvetica-Bold"); T=font("16-Terminus")
 def player(d,x,y,k): # the app's little music player, k pixels per dot
     R=lambda a,b,c,e,f:d.rectangle((x+a*k,y+b*k,x+(c+1)*k-1,y+(e+1)*k-1),fill=f)
     R(1,0,18,29,BK); R(0,1,19,28,BK); R(1,1,18,28,G); R(1,1,1,27,WH); R(1,1,17,1,WH); R(18,2,18,28,DK); R(2,28,18,28,DK)
@@ -27,32 +27,55 @@ def clouds(h,spots):
         for _ in range(16):
             a,b=random.gauss(0,22*s),random.gauss(0,5*s); r=random.uniform(5,11)*s; d.ellipse((cx+a-r*1.5,cy+b-r*.7,cx+a+r*1.5,cy+b+r*.7),fill=random.randint(150,235))
     im.paste(WH,(0,0),m.filter(ImageFilter.GaussianBlur(3.2))); return im
-def title(d,x,y,f):
-    d.text((x+2,y+2),"Desktop",font=f,fill=(24,56,120)); d.text((x,y),"Desktop",font=f,fill=WH)
-    x+=int(f.getlength("Desktop"))+5; d.text((x+2,y+2),"95",font=f,fill=(24,56,120)); d.text((x,y),"95",font=f,fill=(255,224,64))
+BLUE=(24,56,120)
+def words(d,x,y,parts,f,rim=False): # white words with a blue shadow; rim adds a blue edge, so they stay readable on any picture
+    for t,c in parts:
+        if rim:
+            for a in(-1,0,1,2):
+                for b in(-1,0,1,2): d.text((x+a,y+b),t,font=f,fill=BLUE)
+        else: d.text((x+2,y+2),t,font=f,fill=BLUE)
+        x+=int(f.getlength(t))+5
+    x-=sum(int(f.getlength(t))+5 for t,_ in parts)
+    for t,c in parts: d.text((x,y),t,font=f,fill=c); x+=int(f.getlength(t))+5
+NAME=(("Desktop",WH),("95",(255,224,64)))
+def forpod(d,x,y,rim): words(d,x,y,(("for iPod",WH),),FB,True) if rim else d.text((x,y),"for iPod",font=FB,fill=NAVY)
 def strip(d,y0,y1):                                           # the moving strip at the bottom, standing still
     for x in range(W): t=abs(x/W-.5)*2; d.line((x,y0,x,y1),fill=(int(24+190*(1-t)),int(64+170*(1-t)),int(160+90*(1-t))))
+# ---- backgrounds
 def sky():
-    im=clouds(HT,((30,24,1),(112,70,1.3),(210,18,.9),(292,60,1.3),(18,86,1))); d=ImageDraw.Draw(im)
-    player(d,52,14,2); title(d,112,22,BIG); d.text((114,53),"for iPod",font=FB,fill=NAVY); strip(d,90,97); return im
+    im=clouds(HT,((30,24,1),(112,70,1.3),(210,18,.9),(292,60,1.3),(18,86,1))); strip(ImageDraw.Draw(im),90,97); return im
 def sky_full():
-    im=clouds(FULL,((40,30,1.4),(150,14,1.1),(272,44,1.5),(20,120,1.3),(300,128,1.4),(120,200,1.7),(236,206,1.3),(24,214,1))); d=ImageDraw.Draw(im)
-    player(d,130,28,3); title(d,86,130,BIG); t="for iPod"; d.text(((W-int(FB.getlength(t)))//2,163),t,font=FB,fill=NAVY); strip(d,226,239); return im
-def dialog(d,y):
-    raised(d,34,y,285,y+81)
-    for x in range(37,283): t=(x-37)/245; d.line((x,y+3,x,y+20),fill=(int(16*t),int(132*t),int(128+80*t)))
-    d.text((42,y+5),"Starting iPod",font=FB,fill=WH); cd(d,46,y+29,13)
-    d.text((84,y+28),"Please wait while your music",font=F,fill=BK); d.text((84,y+43),"gets ready.",font=F,fill=BK)
-    sunken(d,45,y+62,274,y+75)
-    for x in range(48,200,9): d.rectangle((x,y+65,x+6,y+72),fill=NAVY)
-def window(): im=Image.new("RGB",(W,HT),TEAL); dialog(ImageDraw.Draw(im),8); return im
+    im=clouds(FULL,((40,30,1.4),(150,14,1.1),(272,44,1.5),(20,120,1.3),(300,128,1.4),(120,200,1.7),(236,206,1.3),(24,214,1))); strip(ImageDraw.Draw(im),226,239); return im
+def window(): return Image.new("RGB",(W,HT),TEAL)
 def window_full():
-    im=Image.new("RGB",(W,FULL),TEAL); d=ImageDraw.Draw(im); dialog(d,68)
-    d.rectangle((0,216,319,239),fill=G); d.line((0,217,319,217),fill=WH); return im
+    im=Image.new("RGB",(W,FULL),TEAL); d=ImageDraw.Draw(im); d.rectangle((0,216,319,239),fill=G); d.line((0,217,319,217),fill=WH); return im
 def prompt(): return typed(HT,1,("Starting Desktop 95...","","MUSIC.SYS loaded.","SPEAKER.DRV loaded.","","C:\\>play"))
 def prompt_full(): return typed(FULL,6,("Starting Desktop 95...","","HEADPHONES.SYS loaded.","CLICKWHEEL.DRV loaded.","MUSIC.SYS loaded.","SPEAKER.DRV loaded.","","C:\\>cd music","","C:\\MUSIC>play"))
+def prompt_less(): return Image.new("RGB",(W,HT),BK)          # with something laid over it, the prompt has less to say
+def prompt_less_full(): return typed(FULL,200,("Starting Desktop 95...","C:\\MUSIC>play"))
 def typed(h,y,lines):
     im=Image.new("RGB",(W,h),BK); d=ImageDraw.Draw(im)
     for i,l in enumerate(lines): d.text((8,y+i*16),l,font=T,fill=G)
     x=8+8*len(lines[-1]); y+=16*len(lines)-3; d.rectangle((x,y,x+7,y+1),fill=G); return im
-for f in(sky,window,prompt,sky_full,window_full,prompt_full): f().save(os.path.join(OUT,f.__name__.replace("_","-")+".png"))
+# ---- what can be laid over any background: the logo and the "Starting iPod" window, alone or together
+def dialog(d,y,small=False):
+    h=45 if small else 81; raised(d,34,y,285,y+h)
+    for x in range(37,283): t=(x-37)/245; d.line((x,y+3,x,y+20),fill=(int(16*t),int(132*t),int(128+80*t)))
+    d.text((42,y+5),"Starting iPod",font=FB,fill=WH)
+    if not small: cd(d,46,y+29,13); d.text((84,y+28),"Please wait while your music",font=F,fill=BK); d.text((84,y+43),"gets ready.",font=F,fill=BK)
+    y+=h-19; sunken(d,45,y,274,y+13)
+    for x in range(48,200,9): d.rectangle((x,y+3,x+6,y+10),fill=NAVY)
+def wide(d,y,rim): player(d,52,y,2); words(d,112,y+8,NAME,BIG,rim); forpod(d,114,y+39,rim)
+def tall(d,rim): player(d,130,28,3); words(d,86,130,NAME,BIG,rim); forpod(d,(W-int(FB.getlength("for iPod")))//2,163,rim)
+def tiny(d,rim): player(d,88,6,1); words(d,118,9,NAME,MID,rim)
+def layer(h,draw):
+    # pink first, then see-through; drawn without smoothing, so the edges are clean
+    im=Image.new("RGB",(W,h),(255,0,255)); d=ImageDraw.Draw(im); d.fontmode="1"; draw(d); im=im.convert("RGBA")
+    im.putdata([(0,0,0,0) if p[:3]==(255,0,255) else p for p in im.getdata()]); return im
+LAYERS={"win":(HT,lambda d:dialog(d,8)),"win-full":(FULL,lambda d:dialog(d,68)),"win-both":(HT,lambda d:dialog(d,42,True)),"win-both-full":(FULL,lambda d:dialog(d,108))}
+for r in(False,True):                                         # logo-*: with the edge; sky-logo-*: the softer one for the sky
+    n="logo" if r else "sky-logo"
+    LAYERS.update({n:(HT,lambda d,r=r:wide(d,14,r)),n+"-full":(FULL,lambda d,r=r:tall(d,r)),n+"-both":(HT,lambda d,r=r:tiny(d,r)),n+"-both-full":(FULL,lambda d,r=r:wide(d,30,r))})
+if __name__=="__main__":
+    for f in(sky,window,prompt,prompt_less,sky_full,window_full,prompt_full,prompt_less_full): f().save(os.path.join(OUT,f.__name__.replace("_","-")+".png"))
+    for n,(h,f) in LAYERS.items(): layer(h,f).save(os.path.join(OUT,n+".png"))

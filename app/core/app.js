@@ -50,7 +50,9 @@ function tone(img,snap){
   return img}
 
 /* ---------- state ---------- */
-const S={view:"desk",wall:null,zoom:100,dark:0,cx:.5,cy:.5,color:"#008080",hl:"#000080",mono:0,list:"classic",play:"classic",usb:"plug",boot:"sky",bootFull:true,bootPos:50,bootPic:null,names:[...T.names],icons:{},lists:{},players:{},stock:{},pv:{}};
+// What lies over each startup picture unless the user changes it: the logo and the "Starting iPod" window.
+function bootUsual(){return{sky:{logo:true,win:false},window:{logo:false,win:true},prompt:{logo:false,win:false},own:{logo:false,win:false}}}
+const S={view:"desk",wall:null,zoom:100,dark:0,cx:.5,cy:.5,color:"#008080",hl:"#000080",mono:0,list:"classic",play:"classic",usb:"plug",boot:"sky",bootOn:bootUsual(),bootFull:true,bootPos:50,bootPic:null,names:[...T.names],icons:{},lists:{},players:{},stock:{},pv:{}};
 function wallCanvas(){
   const c=canvas(W,H),x=c.getContext("2d");
   if(!S.wall){x.fillStyle=`rgb(${flat(rgb(S.color))})`;x.fillRect(0,0,W,H);return c}
@@ -145,9 +147,12 @@ function thumbs(...views){document.querySelectorAll("[data-style]").forEach(b=>{
 const FULL=W*H*2,BOOT={w:W,h:98,y:10,size:W*98*2,probe:20132,bytes:"d9add9adb8a5b9a51aae169501004083",crc:637746765,sum:{ip6g:71,ipvd:5}};
 function bootCanvas(id){
   const h=S.bootFull?H:BOOT.h,c=canvas(W,h),x=c.getContext("2d");
-  if(id!=="own"||!S.bootPic){x.drawImage(S.boots[(id==="own"?"sky":id)+(S.bootFull?"-full":"")],0,0);return c}
+  if(id==="own"&&!S.bootPic)id="sky";
+  const{logo,win}=S.bootOn[id],put=k=>x.drawImage(S.boots[k+(S.bootFull?"-full":"")],0,0),both=logo&&win?"-both":"";
+  const over=()=>{if(logo)put((id==="sky"?"sky-logo":"logo")+both);if(win)put("win"+both);return c};
+  if(id!=="own"){put(id==="prompt"&&(logo||win)?"prompt-less":id);return over()}
   const p=S.bootPic,k=Math.max(W/p.width,h/p.height),sw=W/k,sh=h/k,t=S.bootPos/100;
-  x.drawImage(shrink(p,(p.width-sw)*t,(p.height-sh)*t,sw,sh,W,h),0,0);return c}
+  x.drawImage(shrink(p,(p.width-sw)*t,(p.height-sh)*t,sw,sh,W,h),0,0);return over()}
 function paintBoot(x,id){if(S.bootFull){x.drawImage(bootCanvas(id),0,0);return}x.fillStyle="#000";x.fillRect(0,0,W,H);x.drawImage(bootCanvas(id),0,BOOT.y);const v="Ver. 4.0";label(x,v,(W-width(v,SYS))>>1,H-8,"#fff",SYS)}
 const SYS="08-Schumacher-Clean",BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 // The iPod's own pixels, 5+6+5 bits, with a fine pattern so skies don't show steps.
@@ -327,9 +332,10 @@ function iconRows(){$("icons").replaceChildren(...ICONS.map(([k,ns])=>{
 const BOOTS={sky:{label:"Sky"},window:{label:"Window"},prompt:{label:"Prompt"},own:{label:"Your picture"}};
 for(const[box,view,styles]of[["lists","list",T.lists],["players","play",T.players],["usbs","usb",USB],["boots","boot",BOOTS]])$(box).append(...[...view==="boot"||view==="usb"?[]:["classic"],...Object.keys(styles)].map(id=>{const b=document.createElement("button"),n=document.createElement("span");b.dataset.style=view;b.dataset.id=id;n.textContent=styles[id]?.label||"Classic";b.append(canvas(W,H),n);b.onclick=()=>{S[view]=id;if(view==="boot")bootTools();showView(view)};return b}));
 function bootTools(){
-  $("boot-tools").hidden=S.boot!=="own";$("boot-pos").value=S.bootPos;document.querySelectorAll("#boot-size button").forEach(b=>b.setAttribute("aria-pressed",!!b.dataset.full===S.bootFull));
+  $("boot-tools").hidden=S.boot!=="own";$("boot-pos").value=S.bootPos;for(const k of["logo","win"])$("boot-"+k).checked=S.bootOn[S.boot][k];document.querySelectorAll("#boot-size button").forEach(b=>b.setAttribute("aria-pressed",!!b.dataset.full===S.bootFull));
   $("boot-note").textContent=S.bootFull?"Uses a custom build of Rockbox 4.0, which the app puts on your iPod. Your iPod needs Rockbox 4.0 already.":"Keeps your own Rockbox and changes only its logo, a strip near the top of the screen."}
 document.querySelectorAll("#boot-size button").forEach(b=>b.onclick=()=>{S.bootFull=!!b.dataset.full;bootTools();showView("boot")});
+for(const k of["logo","win"])$("boot-"+k).onchange=e=>{S.bootOn[S.boot][k]=e.target.checked;showView("boot")};
 const setBoot=c=>{S.bootPic=c;S.boot="own";S.bootPos=50;bootTools();showView("boot")};
 $("pick-boot").onclick=()=>pick(setBoot);$("link-boot").onclick=()=>pickLink(setBoot);
 $("boot-pos").oninput=e=>{S.bootPos=+e.target.value;if(S.view==="boot")draw();else showView("boot")};
@@ -351,13 +357,13 @@ async function putStartup(own){
 $("boot-save").onclick=()=>putStartup(true);$("boot-undo").onclick=()=>putStartup(false);
 
 /* ---------- presets: the whole design, kept by the app ---------- */
-const KEPT=["zoom","dark","cx","cy","color","hl","mono","list","play","usb","boot","bootFull","bootPos","names"];
+const KEPT=["zoom","dark","cx","cy","color","hl","mono","list","play","usb","boot","bootOn","bootFull","bootPos","names"];
 let presets=[],clean="";const asKept=new WeakMap;
 const ids=new WeakMap;let nextId=0;const idOf=c=>{if(!c)return 0;if(!ids.has(c))ids.set(c,++nextId);return ids.get(c)};
 // Tells whether anything changed since the design was last kept or opened.
 const mark=()=>JSON.stringify([KEPT.map(k=>S[k]),idOf(S.wall),idOf(S.bootPic),ICONS.map(([k])=>idOf(S.icons[k]))]);
 function preset(){
-  const d={v:1};for(const k of KEPT)d[k]=S[k];
+  const d={v:1};for(const k of KEPT)d[k]=structuredClone(S[k]);
   // Big photos are kept as JPG. The same JPG goes into the next preset, so saving again never costs quality.
   const keep=c=>{if(!asKept.has(c))asKept.set(c,c.width*c.height>640*480?c.toDataURL("image/jpeg",.95):c.toDataURL());return asKept.get(c)};
   if(S.wall)d.wall=keep(S.wall);if(S.bootPic)d.bootPic=keep(S.bootPic);
@@ -367,7 +373,7 @@ async function usePreset(d){ // the file could have been edited or come from ano
   const pic=s=>typeof s==="string"&&s.startsWith("data:image/")?toCanvas(s):null,num=(v,lo,hi,or)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):or,hex=(v,or)=>/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():or;
   if(!d||typeof d!=="object")throw Error("This preset is damaged.");
   const wall=await pic(d.wall),bootPic=await pic(d.bootPic),icons={};if(wall)asKept.set(wall,d.wall);if(bootPic)asKept.set(bootPic,d.bootPic);for(const[k]of ICONS){const c=await pic(d.icons?.[k]);icons[k]=c&&c.width===32&&c.height===32?c:S.stock[k]}
-  Object.assign(S,{wall,icons,bootPic,boot:Object.hasOwn(BOOTS,d.boot)&&(d.boot!=="own"||bootPic)?d.boot:"sky",bootFull:d.bootFull===true,bootPos:num(d.bootPos,0,100,50),zoom:num(d.zoom,100,400,100),dark:num(d.dark,0,80,0),cx:num(d.cx,0,1,.5),cy:num(d.cy,0,1,.5),mono:num(d.mono,0,100,0),color:hex(d.color,"#008080"),hl:hex(d.hl,"#000080"),
+  Object.assign(S,{wall,icons,bootPic,boot:Object.hasOwn(BOOTS,d.boot)&&(d.boot!=="own"||bootPic)?d.boot:"sky",bootOn:Object.fromEntries(Object.entries(bootUsual()).map(([k,o])=>[k,{logo:(d.bootOn?.[k]?.logo??o.logo)===true,win:(d.bootOn?.[k]?.win??o.win)===true}])),bootFull:d.bootFull===true,bootPos:num(d.bootPos,0,100,50),zoom:num(d.zoom,100,400,100),dark:num(d.dark,0,80,0),cx:num(d.cx,0,1,.5),cy:num(d.cy,0,1,.5),mono:num(d.mono,0,100,0),color:hex(d.color,"#008080"),hl:hex(d.hl,"#000080"),
     list:Object.hasOwn(T.lists,d.list)?d.list:"classic",play:Object.hasOwn(T.players,d.play)?d.play:"classic",usb:Object.hasOwn(USB,d.usb)?d.usb:"plug",names:T.names.map((n,i)=>typeof d.names?.[i]==="string"?d.names[i].slice(0,20):n)});
   sync();clean=mark()}
 function preFail(m){$("pre-err").textContent=m||"";$("pre-err").hidden=!m}

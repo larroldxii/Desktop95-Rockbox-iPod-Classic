@@ -50,7 +50,7 @@ for k,m in play.items():
 import subprocess
 def cut(png,geo): return base64.b64encode(subprocess.run(["convert",os.path.join(os.path.dirname(os.path.abspath(__file__)),png),"-crop",geo,"+repage","png:-"],capture_output=True,check=True).stdout).decode()
 pv={"bar":cut("d1.png","320x24+0+216"),"playbar":cut("d3.png","320x24+0+216"),"song":cut("pv-song.png","320x24+0+0"),"art":cut("pv-art.png","78x78+0+0"),"playbar1":cut("pv-player.png","320x24+3+219"),"cover":cut("pv-cover.png","136x136+19+23"),"window":cut("d3.png","226x174+47+23")}
-boot={k:base64.b64encode(open(os.path.join(startup,"out",k+".png"),"rb").read()).decode() for k in("sky","window","prompt","sky-full","window-full","prompt-full")}
+boot={k:base64.b64encode(open(os.path.join(startup,"out",k+".png"),"rb").read()).decode() for k in sorted(f[:-4] for f in os.listdir(os.path.join(startup,"out")))}
 # where the picture is in the full-screen Rockbox builds (rockbox/build.sh)
 full=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/startup/offsets.json")))
 json.dump({"pv":pv,"boot":boot,"full":full,"sbs":sbs,"wps":wps,"cfg":cfg,"img":img,"usb":usb,"extra":extra,"fonts":fonts,"fontFiles":files,"lists":styles,"players":play,"names":names},open("/tmp/t.json","w"))
