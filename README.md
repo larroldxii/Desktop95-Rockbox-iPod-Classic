@@ -4,10 +4,14 @@ A Windows 95 look for the iPod Classic and the 5th gen iPod (iPod Video) running
 
 ![The Desktop95 app](screenshots/app.png)
 
-In the apps you can change the wallpaper, icons, icon names, highlight color and a monochrome filter, and pick from eight color schemes (or make your own), six list styles, six CD Player screens, three lock screens, three icon packs and four pictures for the USB screen. Text can be any color, and lists and icon names come in two sizes. There is undo and redo for everything. Pictures come from a file or an image link. Presets keep whole designs in the app, and your own icons can be kept as a pack. A preset can be shared as one `.desktop95` file that others open in their app. Save the result as a new theme or overwrite one, so the iPod can hold many variations. The Save tab shows the Desktop95 themes on the iPod with a preview, and can open, rename, copy or delete them. Themes from elsewhere are left alone, and a backup is kept before anything is deleted or overwritten.
+In the apps you can change the wallpaper, icons, icon names, highlight color and a monochrome filter, and pick from eight color schemes (or make your own), six list styles, six CD Player screens, three lock screens, three icon packs and four pictures for the USB screen. What moves on the iPod, such as the level meters, moves in the preview too. Text can be any color, and lists and icon names come in two sizes. There is undo and redo for everything. Pictures come from a file or an image link. Presets keep whole designs in the app, and your own icons can be kept as a pack. A preset can be shared as one `.desktop95` file that others open in their app. Save the result as a new theme or overwrite one, so the iPod can hold many variations. The Save tab shows the Desktop95 themes on the iPod with a preview, and can open, rename, copy or delete them. Themes from elsewhere are left alone, and a backup is kept before anything is deleted or overwritten.
 
 ![Color schemes](screenshots/color-schemes.png)
 ![Icon packs](screenshots/icon-packs.png)
+
+The Hi-Fi level meters follow the music on each side and the volume, here turned down and up again:
+
+![Hi-Fi level meters](screenshots/hifi-meters.gif)
 ![Text color and size](screenshots/text-options.png)
 
 ![List styles](screenshots/list-styles.png)
@@ -47,9 +51,9 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-2.3.0-Setup.exe) (2.3.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-2.3.0.exe) (2.3.0): just run it.
-- [Android app](downloads/Desktop95-2.3.0.apk) (2.3.0)
+- [Windows setup](downloads/Desktop95-2.4.0-Setup.exe) (2.4.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-2.4.0.exe) (2.4.0): just run it.
+- [Android app](downloads/Desktop95-2.4.0.apk) (2.4.0)
 - [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 

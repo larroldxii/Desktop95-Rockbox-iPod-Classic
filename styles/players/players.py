@@ -115,6 +115,12 @@ s.text(142,102,166,15,2,"%s%?It<Next: %It|Last song>",GREY)
 tool(d,142,130,75); s.part(170,135,20,11,STATE); s.part(222,130,24,22,SHUF); s.part(251,130,24,22,REP); tool(d,280,130,29); s.part(289,135,12,11,HEART)
 sunken(d,11,164,308,181,PAPER); s.bar_(14,167,292,12,NAVY,PAPER,9)
 s.text(11,187,140,15,2,"%pc",GREY); s.text(168,187,140,15,2,"%ar%pt",GREY); s.done()
+# Rockbox measures the music before the volume is applied. So a bar's longest length follows the volume: %?pv picks one of these, from
+# mute to 0 dB and louder. The second bar only wipes the rest; its blocks line up, because every length is a whole number of them.
+def meter(t):
+    back=f"backdrop,meter-back-{t.lower()}"; o=[f"%p{t}(0,0,280,12,nobar,{back})"]
+    for i in range(20): w=7*max(1,round(40*i/19)); o.append(f"%p{t}(0,0,{w},12,image,meter,{back})"+(f"%p{t}({w},0,{280-w},12,nobar,{back})" if w<280 else ""))
+    return "%?pv<"+"|".join(o+o[-1:])+">"
 # Hi-Fi: a grey display field, big time in the highlight color, level meters
 im,d=window(3,4,316,211,"Hi-Fi"); s=Skin("hifi","Hi-Fi",im,((3,"27-Adobe-Helvetica-Bold"),(4,"14-Adobe-Helvetica-Bold")))
 sunken(d,10,29,309,122,FACE); s.art(14,33,86)
@@ -125,7 +131,7 @@ for i,(t,y) in enumerate((("L",131),("R",149))):
     m=Image.new("RGB",(280,12),PAPER); back=Image.new("RGB",(280,12),PAPER); q=ImageDraw.Draw(m); r=ImageDraw.Draw(back)
     for x in range(1,280,7):
         c=(0,192,0) if x<92 else (248,160,0) if x<190 else (240,32,0); q.rectangle((x,1,x+4,10),fill=c); r.rectangle((x,1,x+4,10),fill=LIGHT)
-    s.pic(back,f"meter-back-{t.lower()}"); s.save(m,"meter"); s.part(28,y-1,280,12,f"%p{t}(0,0,280,12,meter.bmp,backdrop,meter-back-{t.lower()})"); s.m["bars"].append([f"meter-back-{t.lower()}","meter",28,y-1,.88-.12*i])
+    s.pic(back,f"meter-back-{t.lower()}"); i or s.pic(m,"meter"); s.part(28,y-1,280,12,meter(t)); s.m["bars"].append([f"meter-back-{t.lower()}","meter",28,y-1,(.88-.12*i)*.74])
 tool(d,10,176,45); s.part(23,181,20,11,STATE); s.part(58,176,24,22,SHUF); s.part(84,176,24,22,REP); tool(d,110,176,23); s.part(116,181,12,11,HEART)
 sunken(d,140,178,309,195,PAPER); s.bar_(143,181,164,12,NAVY,PAPER,9); s.done()
 # File Copy: sheets of music fly from the cover to the loudspeaker

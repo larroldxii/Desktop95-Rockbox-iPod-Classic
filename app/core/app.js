@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="2.3.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
+const VERSION="2.4.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
 // The icon keys match icon-*.bmp; n = positions in T.names used for the label under it.
 const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["radio",[10]],["item",[]]];
 const SWATCHES=["#000080","#800000","#C04000","#806000","#006000","#006868","#0050A0","#4B0082","#800060","#404040","#000000","#A01040"];
@@ -84,6 +84,15 @@ function wallCanvas(){
   if(S.dark){x.fillStyle=`rgba(0,0,0,${S.dark/100})`;x.fillRect(0,0,W,H)}
   return c}
 
+/* ---------- moving parts ---------- */
+// What moves on the iPod moves in the previews too. clock is in milliseconds while one of those is drawn, and null for a still picture.
+let clock=null,moving=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+// How loud a side of a made-up song is, from 0 to 1: a beat, and something quieter around it.
+function loud(side){const t=clock/500+side*.13,b=t%1,n=Math.floor(clock/100)+side*7,noise=Math.sin(n*12.9898)*43758.5453%1;return Math.max(.12,Math.min(1,(Math.floor(t)%4===2&&side?.72:.96)*Math.exp(-b*1.3)+.12*noise))}
+// The "Starting iPod" bar: full after four seconds, and after a short stop it starts again.
+const started=()=>clock===null?.7:Math.min(1,clock%5200/4000);
+const MOVES={play:["hifi","filecopy"],lock:["saver"]},moves=(v,id)=>v==="boot"?S.bootFull&&S.bootOn[id==="own"&&!S.bootPic?"sky":id].win:!!MOVES[v]?.includes(id);
+
 /* ---------- iPod font, so the preview and the width check are the real thing ---------- */
 const UI="15-Adobe-Helvetica",glyph=(ch,font=UI)=>T.fonts[font].glyphs[ch.codePointAt(0)];
 // Large text: the next size up of each font a list is in. Icon names get room for it with four icons in a row.
@@ -148,7 +157,10 @@ const LOCKS={...T.locks,none:{label:"Off"}};
 function paintLock(x,id){
   const m=T.locks[id];if(!m){desktop(x);taskBar(x);return}
   if(m.black){x.fillStyle="#000";x.fillRect(0,0,W,H);for(const[,l,t,w,h,c]of m.skin.matchAll(/%dr\((\d+),(\d+),(\d+),(\d+),([0-9A-F]{6})\)/g)){x.fillStyle="#"+c;x.fillRect(+l,+t,+w,+h)}}
-  m.frame.forEach(([k,l,t])=>x.drawImage(look(m.img[k]),l,t));texts(x,m)}
+  m.frame.forEach(([k,l,t])=>x.drawImage(look(m.img[k]),l,t));
+  // The iPod moves the time of the screen saver every ten seconds. Here it is every two.
+  if(m.black&&clock!==null){const[a,row]=SPOTS[Math.floor(clock/2000)%SPOTS.length],[big,...rest]=m.texts,[l,,w,h,f,b,c,[[,s]]]=big;texts(x,{texts:[[l,9+45*row,w,h,f,b,c,[[a,s]]],...rest]})}else texts(x,m)}
+const SPOTS=[["c",1],["l",3],["r",0],["c",4],["r",2],["l",1]]; // the same places as in styles/locks/locks.py
 // The CD Player screen, the same way: pictures, live text and bars from the style's description.
 function paintPlay(x,id){
   const m=T.players[id];
@@ -156,8 +168,8 @@ function paintPlay(x,id){
   const pic=k=>look(m.img[k]||T.img[k]);
   m.frame.forEach(([k,l,t])=>x.drawImage(pic(k),l,t));
   if(m.bar)playBar(x);
-  m.show.forEach(([k,n,of,l,t])=>{const c=pic(k),h=c.height/of;x.drawImage(c,0,n*h,c.width,h,l,t,c.width,h)});
-  m.bars.forEach(([back,front,l,t,part])=>{const b=pic(back),f=m.fill?.[0]===front?progress(m.fill):pic(front),w=Math.round(b.width*part);x.drawImage(b,l,t);x.drawImage(f,0,0,w,b.height,l,t,w,b.height)});
+  m.show.forEach(([k,n,of,l,t])=>{const c=pic(k),h=c.height/of;if(k==="p-f"&&clock!==null)n=Math.floor(clock/200)%of;x.drawImage(c,0,n*h,c.width,h,l,t,c.width,h)});
+  m.bars.forEach(([back,front,l,t,part])=>{const b=pic(back),f=m.fill?.[0]===front?progress(m.fill):pic(front),w=Math.round(b.width*(front==="meter"&&clock!==null?.74*loud(back.endsWith("r")?1:0):part));x.drawImage(b,l,t);x.drawImage(f,0,0,w,b.height,l,t,w,b.height)});
   texts(x,m);x.drawImage(S.covers[id],m.art[0],m.art[1])}
 function texts(x,m){m.texts.forEach(([l,t,w,h,f,bg,fg,runs])=>box(x,[l,t,w,h],bg&&hue(bg),()=>runs.forEach(([at,s])=>label(x,s,l+(at==="l"?0:Math.max(0,w-width(s,f))>>(at==="c"?1:0)),t,!bg&&fg==="FFFFFF"?S.text:"#"+hue(fg),f))))}
 const pieces=(x,k)=>T.frames[k].forEach(([n,l,t])=>x.drawImage(look(T.img[n]),l,t));
@@ -189,10 +201,19 @@ function paint(x,view,id){
   if(view==="lock")paintLock(x,id);else if(view==="play")paintPlay(x,id);else if(view==="usb"){paintUsb(x,S.list,id);taskBar(x,true)}else if(view==="list"){paintList(x,id);taskBar(x,true)}else{desktop(x);taskBar(x)}
   toneScreen(x,view==="play"?T.players[id]?.art||ART:view==="list"?T.lists[id]?.art:view==="usb"&&T.lists[S.list]?.art)}
 let wallC;
-function draw(redoWall){
+const shown=()=>S.view==="play"?S.play:S.view==="boot"?S.boot:S.view==="usb"?S.usb:S.view==="lock"?S.lock:S.list;
+const paintMain=()=>{const x=$("cv").getContext("2d");x.imageSmoothingEnabled=false;paint(x,S.view,shown())};
+function live(fn){clock=moving?performance.now():null;try{fn()}finally{clock=null}}
+// Ten pictures a second, like the iPod's level meters, and only of what is moving and in sight.
+setInterval(()=>{if(!moving||document.hidden||!wallC)return;live(()=>{if(moves(S.view,shown()))paintMain();
+  document.querySelectorAll("[data-style]").forEach(b=>{const{style:v,id}=b.dataset;if(!moves(v,id)||b.hidden||!b.offsetParent)return;const r=b.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight)paint(b.querySelector("canvas").getContext("2d"),v,id)})})},100);
+function moveButton(){const b=$("move");b.hidden=!moves(S.view,shown());b.setAttribute("aria-label",moving?"Pause the preview":"Play the preview");b.title=moving?"Pause":"Play";b.querySelector("path").setAttribute("d",moving?"M9 6v12M15 6v12":"M8.5 5.5v13l10-6.5z")}
+$("move").onclick=()=>{moving=!moving;draw()};
+function draw(redoWall){live(()=>drawAll(redoWall));moveButton()}
+function drawAll(redoWall){
   $("hl-warn").hidden=lum(toned(S.hl))<=.183;$("t-warn").hidden=lum(toned(S.colors.t1))<=.183;$("mono-out").textContent=S.mono?S.mono+"%":"Off";$("art-note").hidden=!S.mono;
   if(redoWall||!wallC)wallC=wallCanvas();
-  const x=$("cv").getContext("2d");x.imageSmoothingEnabled=false;paint(x,S.view,S.view==="play"?S.play:S.view==="boot"?S.boot:S.view==="usb"?S.usb:S.view==="lock"?S.lock:S.list);
+  paintMain();
   if(!$("p-list").hidden)thumbs("list","play","usb","lock");if(!$("p-wall").hidden)thumbs("boot");if(!$("p-color").hidden)thumbs("scheme");if(!$("p-icons").hidden)packThumbs();noteSoon();
   const d=wallC.getContext("2d").getImageData(0,24,W,192).data,sum=[0,0,0];for(let i=0;i<d.length;i+=16)for(let j=0;j<3;j++)sum[j]+=d[i+j];
   const a=grey(sum.map(v=>v/(d.length/16)),S.mono),b=grey(rgb(S.hl),S.mono);$("hl-blend").hidden=Math.max(...a.map((v,i)=>Math.abs(v-b[i])))>=28;$("tx-warn").hidden=ratio(hexOf(a.map(Math.round)),toned(S.text))>=2.2;
@@ -216,10 +237,12 @@ function bootCanvas(id,bare){
   const h=S.bootFull?H:BOOT.h,c=canvas(W,h),x=c.getContext("2d");
   if(id==="own"&&!S.bootPic)id="sky";
   const{logo,win}=S.bootOn[id],put=k=>x.drawImage(S.boots[k+(S.bootFull?"-full":"")],0,0),both=logo&&win?"-both":"";
-  const over=()=>{if(logo)put((id==="sky"?"sky-logo":"logo")+both);if(win){put("win"+both);if(S.bootFull&&!bare){const b=barOf(id);x.fillStyle=BAR.color;for(let i=0;i<b.blocks*.7;i++)x.fillRect(BAR.x+i*BAR.pitch,b.y,BAR.w,BAR.h)}}return c};
+  const over=()=>{if(logo)put((id==="sky"?"sky-logo":"logo")+both);if(win){put("win"+both);if(S.bootFull&&!bare){const b=barOf(id);x.fillStyle=BAR.color;for(let i=0;i<Math.floor(b.blocks*started());i++)x.fillRect(BAR.x+i*BAR.pitch,b.y,BAR.w,BAR.h)}}return c};
   if(id!=="own"){put(id==="prompt"&&(logo||win)?"prompt-less":id);return over()}
   const p=S.bootPic,k=Math.max(W/p.width,h/p.height),sw=W/k,sh=h/k,t=S.bootPos/100;
-  x.drawImage(shrink(p,(p.width-sw)*t,(p.height-sh)*t,sw,sh,W,h),0,0);return over()}
+  if(ownBoot?.pic!==p||ownBoot.h!==h||ownBoot.t!==t)ownBoot={pic:p,h,t,c:shrink(p,(p.width-sw)*t,(p.height-sh)*t,sw,sh,W,h)};
+  x.drawImage(ownBoot.c,0,0);return over()}
+let ownBoot=null; // the user's picture at the size of the screen, so a moving bar doesn't scale it again and again
 function paintBoot(x,id){if(S.bootFull){x.drawImage(bootCanvas(id),0,0);return}x.fillStyle="#000";x.fillRect(0,0,W,H);x.drawImage(bootCanvas(id),0,BOOT.y);const v="Ver. 4.0";label(x,v,(W-width(v,SYS))>>1,H-8,"#fff",SYS)}
 const SYS="08-Schumacher-Clean",BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 // The iPod's own pixels, 5+6+5 bits, with a fine pattern so skies don't show steps.
@@ -286,7 +309,7 @@ function lockWps(s,m){
   return s.replace(/^%Vl/m,t=>`${m.load}%?mh<%Vd(lock)|%Vd(k)${on.join("")}>\n${t}`).replace(/\n*$/,"\n")+m.skin}
 function build(id){
   const f={},part=partColors(),L=T.lists[S.list],P=T.players[S.play],fill=s=>s.replace(/\{\{N(\d+)\}\}/g,(_,i)=>S.names[i].trim()).replaceAll("{{ID}}",id).replace(/\{\{(\w+)\}\}/g,(_,k)=>toned(part[k]).slice(1).toUpperCase());
-  f[`themes/${id}.cfg`]=text(fill(T.cfg).replace("008080",toned("#008080").slice(1).toUpperCase())+(T.locks[S.lock]?"# the screen stays on when the hold switch is turned on, or the lock screen could not be seen\nbacklight on button hold: normal\n":""));
+  f[`themes/${id}.cfg`]=text(fill(T.cfg).replace("008080",toned("#008080").slice(1).toUpperCase())+(T.locks[S.lock]?"# the screen stays on when the hold switch is turned on, or the lock screen could not be seen\nbacklight on button hold: normal\n":"")+(S.play==="hifi"?"# the level meters start at -36 dB instead of -60, so that they move with the music\npeak meter dbfs: on\npeak meter min: 36\npeak meter max: 0\n":""));
   // The first line and the color-*.bmp files remember the full colors, so the slider still works after reopening.
   f[`wps/${id}.sbs`]=text((S.mono?`# MONOCHROME ${S.mono} ${S.hl.slice(1).toUpperCase()}\n`:"")+(P?`# PLAYER ${S.play}\n`:"")+(S.scheme==="classic"?"":`# SCHEME ${S.scheme} ${COLORS.map(k=>S.colors[k].slice(1).toUpperCase()).join(" ")}\n`)+(S.text==="#ffffff"&&!S.bigList&&!S.bigNames?"":`# TEXT ${S.text.slice(1).toUpperCase()} ${S.bigList?"large":"normal"} ${S.bigNames?"large":"normal"}\n`)+(T.locks[S.lock]?`# LOCK ${S.lock}\n`:"")+fill(lockSbs(resize(L?L.sbs:T.sbs,S.list),T.locks[S.lock]))
     .replace("# USB picture: plug",`# USB picture: ${S.usb}`).replace(/(%Vl\(usb,\d+,\d+,(\d+),\d+,-\)\n%x\(cable,usb\.bmp,)\d+/,(_,a,w)=>a+(USB[S.usb].mid?w-200>>1:w-200)));
