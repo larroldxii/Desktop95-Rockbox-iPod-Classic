@@ -63,7 +63,7 @@ fieldset{margin:8px 0 0;padding:0;border:0;min-width:0;display:flex;flex-directi
 #icons li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px 14px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
 #icons canvas{width:56px;height:56px;padding:4px;background:#008080;border-radius:13px;image-rendering:pixelated}
 #icons .n{display:flex;flex-direction:column;gap:6px}#icons .n label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500;color:var(--dim)}#icons input{color:var(--ink);font-size:15px}
-#icons .a{display:flex;gap:8px;grid-column:2}#icons .b{padding:0 14px}
+#icons .a{display:flex;flex-wrap:wrap;gap:8px;grid-column:2}#icons .top{display:flex;gap:8px;align-items:center}#icons .n .show{flex:1;flex-direction:row;align-items:center;gap:8px;min-height:40px;color:var(--ink)}#icons .show input{width:20px;height:20px;margin:0}#icons .top .b{padding:0;width:44px}#icons .off>canvas,#icons .off .n>:not(.top){opacity:.45}#add-what{width:100%}#icons .b{padding:0 14px}
 .line{display:flex;gap:10px;align-items:end}.line .f{flex:1;min-width:0}.line .b{flex:none}
 .cards{list-style:none;margin:0;padding:0}.cards li{min-width:0;display:flex;flex-direction:column;gap:8px}
 .cards img{width:100%;aspect-ratio:4/3;border-radius:8px;display:block;image-rendering:auto;background:#008080}.cards .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}

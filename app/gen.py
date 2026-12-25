@@ -38,7 +38,7 @@ def bdf(name,last):
 fonts={"15-Adobe-Helvetica":bdf("15-Adobe-Helvetica",255),"08-Schumacher-Clean":bdf("08-Schumacher-Clean",126),"18-Adobe-Helvetica":bdf("18-Adobe-Helvetica",255)}; files={}
 # the fonts of the large text sizes
 with tempfile.TemporaryDirectory() as tmp:
-    for f in("18-Adobe-Helvetica","21-Adobe-Helvetica","20-Terminus"):
+    for f in("18-Adobe-Helvetica","21-Adobe-Helvetica","20-Terminus","11-Nimbus"):   # and the names under the icons on the left side
         fonts.setdefault(f,bdf(f,126)); o=os.path.join(tmp,"f.fnt"); subprocess.run([os.path.join(src,"tools","convbdf"),"-f","-o",o,os.path.join(src,"fonts",f+".bdf")],check=True,stdout=subprocess.DEVNULL); files[f]=base64.b64encode(open(o,"rb").read()).decode()
 def look(suf):
     """what is drawn differently in another look: the skins, the pictures, and what the preview draws them from. suf is "" or, say, "-xp" """
@@ -90,6 +90,6 @@ packed=base64.b64encode(gzip.compress(json.dumps(parts_).encode(),9,mtime=0)).de
 # where the picture is in the full-screen Rockbox builds (rockbox/build.sh)
 full=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/startup/offsets.json")))
 sets={n:{k[:-4]:base64.b64encode(open(os.path.join(packs,"out",n,k),"rb").read()).decode() for k in sorted(os.listdir(os.path.join(packs,"out",n)))} for n in("symbols","paper")}
-json.dump({"pv":pv,"packs":sets,"parts":PARTS,**base,"looks":looks,"lookParts":packed,"full":full,"cfg":cfg,"usb":usb,"pops":ns["POPS"],"extra":extra,"fonts":fonts,"fontFiles":files,"names":names},open("/tmp/t.json","w"))
+json.dump({"pv":pv,"packs":sets,"parts":PARTS,**base,"looks":looks,"lookParts":packed,"full":full,"cfg":cfg,"usb":usb,"pops":ns["POPS"],"added":{f[:-4]:b64("../added/"+f) for f in sorted(os.listdir(os.path.join(rb,"../added")))},"extra":extra,"fonts":fonts,"fontFiles":files,"names":names},open("/tmp/t.json","w"))
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/template.js"),"w").write("window.TEMPLATE="+open("/tmp/t.json").read()+";\n")
 print(len(base["img"]),list(base["lists"]),len(packed),{k:len(v) for k,v in files.items()})

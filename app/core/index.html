@@ -49,7 +49,10 @@
       <ul id="own-packs" class="styles cards" hidden></ul>
       <form id="pack-form" class="line" autocomplete="off"><label class="f">Keep these icons as a pack <input type="text" id="pack-name" maxlength="24" spellcheck="false" placeholder="Name"></label><button class="b" id="pack-save">Save pack</button></form>
       <p id="pack-err" class="err" role="alert" hidden></p>
-      <h2 class="next">Icons</h2><p class="hint">Use a picture or an image link for any icon, and type the name you want under it.</p><ul id="icons"></ul></div>
+      <h2 class="next">Layout</h2><p class="hint">Where the icons are on the main menu.</p><div id="desks" class="styles" role="group" aria-label="Layout"></div><p id="desk-full" class="warn" hidden>Not all icons fit on the screen at once. The rest come up as you scroll.</p>
+      <h2 class="next">Icons</h2><p class="hint">Hide the ones you don’t use, change their order, and give any icon your own picture and name. Hidden ones only leave the main menu, and you can bring them back here. Rockbox always keeps Settings.</p>
+      <div class="line"><label class="f">Add an icon <select id="add-what"></select></label><button class="b" id="add-go">Add</button></div><p id="add-full" class="hint" hidden>Five is the most you can add, besides Recent bookmarks.</p>
+      <p class="hint">Added icons need the custom Rockbox from version 2.12: put the full-screen startup on your iPod again, in the Wallpaper tab. Recent bookmarks works with any Rockbox.</p><ul id="icons"></ul><div class="row"><button class="b" id="menu-reset" hidden>Use the usual icons</button></div></div>
     <div class="panel" role="tabpanel" id="p-list" aria-labelledby="t-list" hidden><h2>Look</h2><p class="hint">Draws the windows, buttons and taskbar of every screen like another system. It brings its own colors, which you can change in the Color tab.</p><div id="looks" class="styles" role="group" aria-label="Look"></div>
       <h2 class="next">List style</h2><p class="hint">How songs, albums and settings are listed on the iPod.</p><div id="lists" class="styles" role="group" aria-label="List style"></div>
       <h2 class="next">Text size</h2>

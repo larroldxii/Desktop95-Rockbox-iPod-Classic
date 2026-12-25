@@ -109,8 +109,8 @@ class Themes(private val store: Store) {
     companion object {
         val NAME = Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,40}")
         private val THEME_FILE = Regex("\\.(cfg|wps|sbs)$", RegexOption.IGNORE_CASE)
-        private val PICTURE = Regex("(color-)?(icon-[a-z]+|wallpaper)\\.bmp")
-        private val SKIN_PICTURE = Regex("[a-z0-9-]+\\.bmp|popups\\.d95")
+        private val PICTURE = Regex("(color-)?(icon-[a-z0-9-]+|wallpaper)\\.bmp")
+        private val SKIN_PICTURE = Regex("[a-z0-9-]+\\.bmp|(popups|menu)\\.d95")
         private val SHARED = Regex("fonts/[A-Za-z0-9-]+\\.fnt|docs/Desktop95-[a-z-]+\\.txt")
 
         /** Only the files of this one theme, its font and its notes may be written. */

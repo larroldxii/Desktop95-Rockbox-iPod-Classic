@@ -180,7 +180,7 @@ fn may_write(path: &str, theme: &str) -> bool {
         return true;
     }
     if let Some(name) = path.strip_prefix(&format!("wps/{theme}/")) {
-        return plain(name, ".bmp") || name == "popups.d95";
+        return plain(name, ".bmp") || ["popups.d95", "menu.d95"].contains(&name);
     }
     path.strip_prefix("fonts/").is_some_and(|n| plain(n, ".fnt"))
         || path.strip_prefix("docs/Desktop95-").is_some_and(|n| plain(n, ".txt"))
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn only_own_files_may_be_written() {
-        for ok in ["themes/A b.cfg", "wps/A b.sbs", "wps/A b/icon-files.bmp", "wps/A b/popups.d95", "fonts/15-Adobe-Helvetica.fnt", "docs/Desktop95-font-notice.txt"] {
+        for ok in ["themes/A b.cfg", "wps/A b.sbs", "wps/A b/icon-files.bmp", "wps/A b/popups.d95", "wps/A b/menu.d95", "wps/A b/icon-big-x1.bmp", "fonts/15-Adobe-Helvetica.fnt", "docs/Desktop95-font-notice.txt"] {
             assert!(may_write(ok, "A b"), "{ok}");
         }
         for bad in ["themes/B.cfg", "wps/A b/../x.bmp", "wps/A b/x/y.bmp", "wps/A b/x.d95", "../x", "config.cfg", "fonts/../rockbox.fnt", "wps/A b/..\\x.bmp", "/x"] {

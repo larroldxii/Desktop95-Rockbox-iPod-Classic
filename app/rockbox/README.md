@@ -1,4 +1,4 @@
-# Rockbox 4.0 for Desktop95: full-screen startup, progress bar, startup sound, lock screen, message windows, letter wheel, track info windows
+# Rockbox 4.0 for Desktop95: full-screen startup, progress bar, startup sound, lock screen, message windows, letter wheel, track info windows, added main menu items
 
 `../core/startup/ip6g.ipod` (iPod Classic) and `ipvd.ipod` (5th gen iPod) are builds of Rockbox 4.0, changed in December 2026 for Desktop95:
 
@@ -10,6 +10,7 @@
 - `apps/gui/skin_engine/skin_tokens.c`: the theme tag `%mr`, the hold switch of a remote control, answers for the main switch on players without a remote. Themes can tell from it that this build is running.
 - `apps/gui/popups.c` (new), used by `yesno.c`, `splash.c`, `list.c`, `viewport.c`, `statusbar-skinned.c` and `skin_engine.c`: yes/no questions and short messages appear as small windows. Their pictures come from the theme, in `popups.d95` in its `.rockbox/wps` folder. With a theme that doesn't have that file, questions and messages look as in normal Rockbox.
 - `apps/gui/popups.c` too, used by `keyboard.c`, `screens.c`, `list.c` and `skin_render.c`: a small window with a wheel of letters in place of the on-screen keyboard, and windows for track info and Properties. They come from the theme's `popups.d95` as well. Your own keyboard files (`.kbd`) and plugins with their own letters still get Rockbox's keyboard.
+- `apps/root_menu.c`: up to five more items in the main menu, which open a game or an app, a folder, or a song, playlist or other file, set the sleep timer, or turn the iPod off. They come from the theme, in `menu.d95` in its `.rockbox/wps` folder, and the setting `root menu order` says where they go. Without that file the main menu is as in normal Rockbox.
 - The version is called `4.0-Desktop95`.
 
 Nothing else is changed. `full-screen-startup.patch` holds the whole change. The app only swaps the picture, the numbers of the progress bar, the notes of the sound and the checksum.

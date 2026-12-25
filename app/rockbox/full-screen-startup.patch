@@ -2139,22 +2139,24 @@ index 00000000..2e529dc8
 +
 +#endif
 diff --git a/apps/gui/skin_engine/skin_engine.c b/apps/gui/skin_engine/skin_engine.c
-index f54d1bc7..8e1f9cc2 100644
+index f54d1bc7..effdefe9 100644
 --- a/apps/gui/skin_engine/skin_engine.c
 +++ b/apps/gui/skin_engine/skin_engine.c
-@@ -36,6 +36,7 @@
+@@ -36,6 +36,8 @@
  #endif
  #include "gui/list.h"
  #include "skin_engine.h"
 +#include "popups.h"
++#include "root_menu.h"
  #include "skin_buffer.h"
  #include "statusbar-skinned.h"
  #include "wps_internals.h"
-@@ -175,6 +176,8 @@ void settings_apply_skins(void)
+@@ -175,6 +177,9 @@ void settings_apply_skins(void)
      int i;
      char filename[MAX_PATH];
  
 +    popups_load(); /* Desktop95: windows for questions and messages */
++    root_menu_load_added(); /* and the icons a theme adds */
 +
      if (audio_status() & AUDIO_STATUS_PLAY)
          audio_stop();
@@ -2906,6 +2908,270 @@ index 0b85918d..1a24e957 100644
      bool done = false;
      struct keyboard_parameters * const param = kbd_param;
      struct edit_state state;
+diff --git a/apps/root_menu.c b/apps/root_menu.c
+index f5cd2764..538acb3e 100644
+--- a/apps/root_menu.c
++++ b/apps/root_menu.c
+@@ -73,6 +73,9 @@
+ #include "language.h"
+ #include "plugin.h"
+ #include "disk.h"
++#include "filetypes.h"
++#include "pathfuncs.h"
++#include "strmemccpy.h"
+ 
+ struct root_items {
+     int (*function)(void* param);
+@@ -446,6 +449,118 @@ static int load_bmarks(void* param)
+     return GO_TO_PREVIOUS;
+ }
+ 
++/* Desktop95, December 2026: a theme can add icons to the main menu. They are
++ * in /.rockbox/wps/<theme>/menu.d95, one to a line: "x1" to "x5", what it does
++ * (run, folder, sleep or off), its name and a path, with tabs between them.
++ * "root menu order" has x1 to x5 where they go. Any other Rockbox skips those.
++ * Their icon numbers are the ones after the last of Rockbox's own. */
++static struct added_item
++{
++    char kind;       /* the first letter of what it does, 0: not there */
++    char name[64];
++    char path[MAX_PATH];
++} added[ADDED_ITEMS];
++
++void root_menu_load_added(void)
++{
++    char line[sizeof(struct added_item) + 16];
++    int fd, i;
++
++    for (i = 0; i < ADDED_ITEMS; i++)
++        added[i].kind = 0;
++    if (!global_settings.sbs_file[0] || global_settings.sbs_file[0] == '-')
++        return;
++    snprintf(line, sizeof(line), WPS_DIR "/%s/menu.d95",
++             (char *)global_settings.sbs_file);
++    fd = open(line, O_RDONLY);
++    if (fd < 0)
++        return;
++    while (read_line(fd, line, sizeof(line)) > 0)
++    {
++        char *part[4] = { line, NULL, NULL, NULL };
++        for (i = 1; i < 4; i++)
++        {
++            part[i] = strchr(part[i-1], '\t');
++            if (!part[i])
++                break;
++            *part[i]++ = '\0';
++        }
++        i = line[0] == 'x' ? line[1] - '1' : -1;
++        if (!part[3] || i < 0 || i >= ADDED_ITEMS)
++            continue;
++        added[i].kind = part[1][0];
++        strmemccpy(added[i].name, part[2], sizeof(added[i].name));
++        strmemccpy(added[i].path, part[3], sizeof(added[i].path));
++    }
++    close(fd);
++}
++
++static int added_screen(int nr)
++{
++    const struct added_item *item = &added[nr];
++    int ret = GO_TO_PREVIOUS;
++
++    /* never start here again, or "Turn off" would do it each time */
++    global_status.last_screen = GO_TO_ROOT;
++    status_save(false);
++
++    if (item->kind == 's')
++    {
++        char buf[16];
++        toggle_sleeptimer();
++        if (get_sleep_timer())
++            splashf(HZ, "%s (%s)", str(LANG_SLEEP_TIMER),
++                    format_sleeptimer(buf, sizeof(buf), get_sleep_timer(), NULL));
++        else
++            splashf(HZ, "%s (%s)", str(LANG_SLEEP_TIMER), str(LANG_OFF));
++    }
++    else if (item->kind == 'o')
++    {
++#if CONFIG_CHARGING
++        if (charger_inserted())
++            charging_splash();
++        else
++#endif
++            sys_poweroff();
++    }
++    else if (item->kind == 'r' && !file_exists(item->path))
++        splash(HZ*2, ID2P(LANG_NO_FILES));
++    else if (item->kind == 'f' && !dir_exists(item->path))
++        splash(HZ*2, ID2P(LANG_NO_FILES));
++    else if (item->kind == 'r' &&
++             filetype_get_attr(item->path) == FILE_ATTR_ROCK)
++    {
++        push_activity_without_refresh(ACTIVITY_UNKNOWN);
++        ret = plugin_load(item->path, NULL);
++        pop_current_activity_without_refresh();
++        ret = ret == PLUGIN_GOTO_WPS ? GO_TO_WPS : GO_TO_ROOT;
++    }
++    else if (item->kind == 'r' || item->kind == 'f')
++    {
++        struct browse_context browse = {
++            .dirfilter = global_settings.dirfilter,
++            .icon = Icon_NOICON,
++            .root = item->path,
++        };
++        char dir[MAX_PATH + 1];
++        if (item->kind == 'r')
++            browse.flags |= BROWSE_RUNFILE;
++        else
++        {   /* only with a slash at the end it opens the folder itself */
++            snprintf(dir, sizeof(dir), "%s%s", item->path,
++                     item->path[1] ? "/" : "");
++            browse.root = dir;
++        }
++        push_current_activity(ACTIVITY_FILEBROWSER);
++        ret = rockbox_browse(&browse);
++        if (ret == GO_TO_WPS)
++            pop_current_activity_without_refresh();
++        else
++            pop_current_activity();
++    }
++    return ret;
++}
++
+ /* These are all static const'd from apps/menus/ *.c
+    so little hack so we can use them */
+ extern struct menu_item_ex
+@@ -531,6 +646,19 @@ MENUITEM_RETURNVALUE(playlists, ID2P(LANG_PLAYLISTS), GO_TO_PLAYLISTS_SCREEN,
+ MENUITEM_RETURNVALUE(system_menu_, ID2P(LANG_SYSTEM), GO_TO_SYSTEM_SCREEN,
+                      NULL, Icon_System_menu);
+ 
++/* Desktop95: the icons a theme adds */
++static char *get_added_name(int selected_item, void * data,
++                            char *buffer, size_t buffer_len)
++{
++    (void)selected_item; (void)buffer; (void)buffer_len;
++    return added[(intptr_t)data].name;
++}
++#define ADDED(nr) \
++    MENUITEM_RETURNVALUE_DYNTEXT(added_##nr, GO_TO_ADDED + nr, item_callback, \
++                                 get_added_name, NULL, (void*)nr, \
++                                 (enum themable_icons)(Icon_Last_Themeable + nr))
++ADDED(0); ADDED(1); ADDED(2); ADDED(3); ADDED(4);
++
+ struct menu_item_ex root_menu_;
+ static struct menu_callback_with_desc root_menu_desc = {
+         item_callback, ID2P(LANG_ROCKBOX_TITLE), Icon_Rockbox };
+@@ -554,13 +682,20 @@ static struct menu_table menu_table[] = {
+     { "plugins", &rocks_browser },
+     { "system_menu", &system_menu_ },
+     { "shortcuts", &shortcut_menu },
++    /* Desktop95: not part of the default menu */
++    { "x1", &added_0 },
++    { "x2", &added_1 },
++    { "x3", &added_2 },
++    { "x4", &added_3 },
++    { "x5", &added_4 },
+ };
+ #define MAX_MENU_ITEMS (sizeof(menu_table) / sizeof(struct menu_table))
++#define OWN_MENU_ITEMS (MAX_MENU_ITEMS - ADDED_ITEMS)
+ static struct menu_item_ex *root_menu__[MAX_MENU_ITEMS];
+ 
+ struct menu_table *root_menu_get_options(int *nb_options)
+ {
+-    *nb_options = MAX_MENU_ITEMS;
++    *nb_options = OWN_MENU_ITEMS;
+ 
+     return menu_table;
+ }
+@@ -619,7 +754,8 @@ char* root_menu_write_to_cfg(void* setting, char*buf, int buf_len)
+         {
+             if (menu_table[j].item == root_menu__[i])
+             {
+-                written = snprintf(buf, buf_len, "%s, ", menu_table[j].string);
++                written = snprintf(buf, buf_len, "%s,", menu_table[j].string); /* no
++                    space, as lines of a .cfg are cut after 127 letters */
+                 buf_len -= written;
+                 buf += written;
+                 break;
+@@ -638,11 +774,11 @@ void root_menu_set_default(void* setting, void* defaultval)
+     root_menu_.submenus = (const struct menu_item_ex **)&root_menu__;
+     root_menu_.callback_and_desc = &root_menu_desc;
+ 
+-    for (i=0; i<MAX_MENU_ITEMS; i++)
++    for (i=0; i<OWN_MENU_ITEMS; i++)
+     {
+         root_menu__[i] = (struct menu_item_ex *)menu_table[i].item;
+     }
+-    root_menu_.flags |= MENU_ITEM_COUNT(MAX_MENU_ITEMS);
++    root_menu_.flags |= MENU_ITEM_COUNT(OWN_MENU_ITEMS);
+     *(bool*)setting = false;
+ }
+ 
+@@ -675,6 +811,10 @@ static int item_callback(int action,
+                 if (global_settings.usemrb == 0)
+                     return ACTION_EXIT_MENUITEM;
+             }
++            else if ((this_item->flags & MENU_TYPE_MASK) == MT_RETURN_VALUE &&
++                     this_item->value >= GO_TO_ADDED &&
++                     !added[this_item->value - GO_TO_ADDED].kind)
++                return ACTION_EXIT_MENUITEM;
+         break;
+     }
+     return action;
+@@ -683,7 +823,7 @@ static int item_callback(int action,
+ static int get_selection(int last_screen)
+ {
+     int i;
+-    int len = ARRAYLEN(root_menu__);
++    int len = MENU_GET_COUNT(root_menu_.flags); /* what is after is old */
+     for(i=0; i < len; i++)
+     {
+         if (((root_menu__[i]->flags&MENU_TYPE_MASK) == MT_RETURN_VALUE) &&
+@@ -719,7 +859,8 @@ static inline int load_screen(int screen)
+     if (activity != ACTIVITY_UNKNOWN)
+         push_current_activity(activity);
+ 
+-    ret_val = items[screen].function(items[screen].param);
++    ret_val = screen >= GO_TO_ADDED ? added_screen(screen - GO_TO_ADDED)
++                                    : items[screen].function(items[screen].param);
+ 
+     if (activity != ACTIVITY_UNKNOWN)
+     {
+@@ -749,7 +890,8 @@ static int load_context_screen(int selection)
+     if ((root_menu__[selection]->flags&MENU_TYPE_MASK) == MT_RETURN_VALUE)
+     {
+         int item = root_menu__[selection]->value;
+-        context_menu = items[item].context_menu;
++        if (item < GO_TO_ADDED)
++            context_menu = items[item].context_menu;
+     }
+     /* special cases */
+     else if (root_menu__[selection] == &info_menu)
+diff --git a/apps/root_menu.h b/apps/root_menu.h
+index 55ea6c72..0be71c1c 100644
+--- a/apps/root_menu.h
++++ b/apps/root_menu.h
+@@ -64,8 +64,10 @@ enum {
+     GO_TO_PLAYLISTS_SCREEN,
+     GO_TO_PLAYLIST_VIEWER,
+     GO_TO_SYSTEM_SCREEN,
+-    GO_TO_SHORTCUTMENU
++    GO_TO_SHORTCUTMENU,
++    GO_TO_ADDED /* Desktop95: the icons a theme adds. It is the last one. */
+ };
++#define ADDED_ITEMS 5
+ #ifndef PLUGIN
+ extern struct menu_item_ex root_menu_;
+ 
+@@ -73,6 +75,8 @@ void root_menu_load_from_cfg(void* setting, char *value);
+ char* root_menu_write_to_cfg(void* setting, char*buf, int buf_len);
+ void root_menu_set_default(void* setting, void* defaultval);
+ bool root_menu_is_changed(void* setting, void* defaultval);
++/* Desktop95: reads which icons the theme adds to the main menu */
++void root_menu_load_added(void);
+ #endif
+ 
+ 
 diff --git a/apps/screens.c b/apps/screens.c
 index b5c38755..a09d8aa3 100644
 --- a/apps/screens.c

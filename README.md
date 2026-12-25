@@ -47,6 +47,12 @@ The Hi-Fi level meters follow the music on each side and the volume, here turned
 
 ![Icon packs](screenshots/icon-packs.png)
 
+**Four layouts for the main menu**: rows, icons on the left side, a single row at the bottom, or one big icon at a time.
+
+![The four main menu layouts](screenshots/desktop-layouts.png)
+
+You can hide icons you don't use (Settings always stays), change their order, and add new ones: Cover Flow, a game or an app, recent bookmarks, a folder, a song or playlist, the sleep timer, or turning the iPod off. Layouts, hiding, order and recent bookmarks work with any Rockbox 4.0. The other new icons, up to five, need the custom build of Rockbox that comes with the full-screen startup picture (below), from version 2.12.0 or newer.
+
 **Text** in any color and two sizes.
 
 ![Text color and size](screenshots/text-options.png)
@@ -119,9 +125,9 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-2.11.0-Setup.exe) (2.11.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-2.11.0.exe) (2.11.0): just run it.
-- [Android app](downloads/Desktop95-2.11.0.apk) (2.11.0)
+- [Windows setup](downloads/Desktop95-2.12.0-Setup.exe) (2.12.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-2.12.0.exe) (2.12.0): just run it.
+- [Android app](downloads/Desktop95-2.12.0.apk) (2.12.0)
 - [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 

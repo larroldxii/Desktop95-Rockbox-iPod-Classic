@@ -188,6 +188,28 @@ ITEMS=[("Files","Files"),("Database","Database"),("Playing","Playing"),("Playing
 # every icon is its own 32x32 file and pink (FF00FF) is see-through, so each can be swapped by hand
 ICONS=list(dict.fromkeys(k for k,_ in ITEMS))
 for k in ICONS: save(ic(k),f"icon-{k.lower()}.bmp")
+# the pictures of icons that the editor can add to the main menu
+def more(k):
+    if k=="marks": return ic("Bookmarks")
+    if k=="page": return ic("Item")
+    im=Image.new("RGB",(32,32),KEY); d=ImageDraw.Draw(im); P=lambda p,f,o=BK:d.polygon(p,fill=f,outline=o); R=lambda *a,f=G,o=BK:d.rectangle(a,fill=f,outline=o)
+    if k=="folder": P([(2,8),(4,5),(12,5),(14,8),(28,8),(28,27),(2,27)],(255,232,112)); d.line((3,11,27,11),fill=WH); d.line((3,26,27,26),fill=(176,152,32)); d.line((27,11,27,26),fill=(176,152,32))
+    if k=="disc": cd(d,2,2,13)
+    if k=="game":                       # joystick
+        P([(3,22),(8,17),(29,17),(24,22)],LG); P([(24,22),(29,17),(29,25),(24,30)],DK); R(3,22,24,30); d.line((4,23,23,23),fill=WH); d.ellipse((19,18,25,21),fill=RED,outline=BK)
+        d.line((13,19,13,8),fill=BK,width=4); d.line((13,18,13,8),fill=G,width=2); d.ellipse((8,1,18,11),fill=RED,outline=BK); d.line((11,4,12,3),fill=WH)
+    if k=="song":                       # sheet with a note
+        P([(5,1),(21,1),(27,7),(27,30),(5,30)],WH); P([(21,1),(21,7),(27,7)],G); d.line((13,11,13,22),fill=NAVY,width=2); d.line((21,9,21,20),fill=NAVY,width=2); P([(12,11),(22,8),(22,11),(12,14)],NAVY,NAVY); d.ellipse((8,20,14,25),fill=NAVY); d.ellipse((16,18,22,23),fill=NAVY)
+    if k=="clock":
+        d.ellipse((3,3,29,29),fill=NAVY,outline=BK); d.ellipse((5,5,27,27),fill=WH,outline=DK)
+        for x,y in((16,7),(16,24),(7,16),(24,16)): d.rectangle((x,y,x+1,y+1),fill=BK)
+        d.line((16,16,16,10),fill=BK,width=2); d.line((16,16,21,19),fill=RED,width=2)
+    if k=="power":                      # a switch with the power sign
+        R(3,3,28,28); d.line((4,4,27,4),fill=WH); d.line((4,4,4,27),fill=WH); d.line((5,27,27,27),fill=DK); d.line((27,5,27,27),fill=DK)
+        d.arc((8,9,23,24),-55,235,fill=RED,width=3); d.line((16,6,16,15),fill=RED,width=3)
+    return im
+os.makedirs(os.path.join(W,"../../../added"),exist_ok=True)
+for k in("marks","folder","disc","game","song","page","clock","power"): save(more(k),f"../../../added/{k}.bmp")
 save(Image.new("RGB",(320,240),TEAL),"wallpaper.bmp")
 # ---- the picture on the USB screen: the theme has the first one, the editor gets all of them
 import usb
