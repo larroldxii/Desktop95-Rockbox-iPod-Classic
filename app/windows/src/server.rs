@@ -122,14 +122,14 @@ fn api(method: &str, body: &[u8]) -> Result<Value, store::Error> {
             return Ok(json!(true));
         }
         "fetch" => serde_json::to_value(store::Bytes(link::fetch(&q.url)?)),
-        "presets" => serde_json::to_value(presets::list(&presets::folder())?),
-        "preset" => return presets::read(&presets::folder(), &q.name),
+        "presets" => serde_json::to_value(presets::list(&presets::folder(&q.kind))?),
+        "preset" => return presets::read(&presets::folder(&q.kind), &q.name),
         "keep-preset" => {
-            presets::keep(&presets::folder(), &q.name, &q.preset)?;
+            presets::keep(&presets::folder(&q.kind), &q.name, &q.preset)?;
             return Ok(json!(true));
         }
         "drop-preset" => {
-            presets::delete(&presets::folder(), &q.name)?;
+            presets::delete(&presets::folder(&q.kind), &q.name)?;
             return Ok(json!(true));
         }
         _ => return Err(store::Error::Told("unknown request".into())),

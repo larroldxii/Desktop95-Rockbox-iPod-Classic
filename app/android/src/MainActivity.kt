@@ -27,7 +27,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var web: WebView
-    private val presets by lazy { Presets(File(filesDir, "presets")) }
+    private fun presets(q: JSONObject) = Presets(File(filesDir, if (q.optString("kind") == "packs") "packs" else "presets"))
     private var picture: ValueCallback<Array<Uri>>? = null
     @Volatile private var folderCall = 0
     @Volatile private var zipCall = 0
@@ -129,14 +129,14 @@ class MainActivity : Activity() {
                 done(id, true)
             }
             "fetch" -> done(id, Base64.encodeToString(Link.fetch(q.getString("url")), Base64.NO_WRAP))
-            "presets" -> done(id, presets.list())
-            "preset" -> done(id, presets.read(q.getString("name")))
+            "presets" -> done(id, presets(q).list())
+            "preset" -> done(id, presets(q).read(q.getString("name")))
             "keep-preset" -> {
-                presets.keep(q.getString("name"), q.getJSONObject("preset"))
+                presets(q).keep(q.getString("name"), q.getJSONObject("preset"))
                 done(id, true)
             }
             "drop-preset" -> {
-                presets.delete(q.getString("name"))
+                presets(q).delete(q.getString("name"))
                 done(id, true)
             }
             else -> throw IOException("Unknown request")

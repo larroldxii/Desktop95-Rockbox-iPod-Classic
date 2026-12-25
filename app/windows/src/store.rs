@@ -40,6 +40,8 @@ pub struct Request {
     pub files: BTreeMap<String, Bytes>,
     pub data: Bytes,
     pub url: String,
+    /// "packs" for icon packs, anything else for presets.
+    pub kind: String,
     pub preset: serde_json::Value,
 }
 

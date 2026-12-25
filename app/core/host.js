@@ -1,8 +1,8 @@
 "use strict";
 // The few things that differ between Windows (a local helper inside the .exe) and Android (the Kotlin side of the APK).
 const Host=(()=>{
-  // The startup screen, pictures from a link, and presets, which are {thumb, design}.
-  const more=call=>({copyTheme:(dev,theme,name)=>call("copy-theme",{dev,theme,name}),renameTheme:(dev,theme,name)=>call("rename-theme",{dev,theme,name}),dropTheme:(dev,theme)=>call("drop-theme",{dev,theme}),startup:dev=>call("startup",{dev}),keepStartup:(dev,data)=>call("keep-startup",{dev,data}),fetch:url=>call("fetch",{url}),presets:()=>call("presets"),preset:name=>call("preset",{name}),keepPreset:(name,preset)=>call("keep-preset",{name,preset}),dropPreset:name=>call("drop-preset",{name})});
+  // The startup screen, pictures from a link, and presets, which are {thumb, design}. The kind "packs" is for icon packs.
+  const more=call=>({copyTheme:(dev,theme,name)=>call("copy-theme",{dev,theme,name}),renameTheme:(dev,theme,name)=>call("rename-theme",{dev,theme,name}),dropTheme:(dev,theme)=>call("drop-theme",{dev,theme}),startup:dev=>call("startup",{dev}),keepStartup:(dev,data)=>call("keep-startup",{dev,data}),fetch:url=>call("fetch",{url}),presets:kind=>call("presets",{kind}),preset:(name,kind)=>call("preset",{name,kind}),keepPreset:(name,preset,kind)=>call("keep-preset",{name,preset,kind}),dropPreset:(name,kind)=>call("drop-preset",{name,kind})});
   if(window.Android){
     const wait={};let n=0;
     const call=(m,a={})=>new Promise((ok,no)=>{wait[++n]=[ok,no];window.Android.call(n,m,JSON.stringify(a))});

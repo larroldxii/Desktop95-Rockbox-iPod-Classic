@@ -11,7 +11,7 @@
     <div class="seg" role="group" aria-label="Screen to preview">
       <button data-view="desk" aria-pressed="true">Desktop</button><button data-view="list" aria-pressed="false">List</button><button data-view="play" aria-pressed="false">CD Player</button><button data-view="usb" aria-pressed="false">USB</button><button data-view="boot" aria-pressed="false">Startup</button>
     </div>
-    <p id="status" role="status">Ready</p>
+    <div class="under"><button class="turn" id="undo" title="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5 4 9.5 8.5 14M4.5 9.5H14a5 5 0 0 1 0 10h-3.5"/></svg>Undo</button><p id="status" role="status">Ready</p><button class="turn" id="redo" title="Redo" disabled>Redo<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5 20 9.5 15.5 14M19.5 9.5H10a5 5 0 0 0 0 10h3.5"/></svg></button></div>
   </section>
   <section class="edit">
     <div class="tabs" role="tablist" aria-label="What to change">
@@ -24,7 +24,7 @@
         <p class="hint">Drag the preview to move the picture.</p>
         <label class="s">Zoom <input type="range" id="zoom" min="100" max="400" value="100"></label>
         <label class="s">Darken <input type="range" id="dark" min="0" max="80" value="0"></label>
-        <p class="hint">Icon names are white, so a darker picture makes them easier to read.</p>
+        <p class="hint">Hard to read icon names? Darken the picture, or change the text color in the Color tab.</p>
       </div>
       <div class="pick" id="plain-tools" role="group" aria-label="Desktop color"></div>
       <h2 class="next">Startup screen</h2><p class="hint">The picture you see while Rockbox starts. It belongs to the iPod, so every theme shares it.</p>
@@ -39,8 +39,17 @@
       <div class="row wide"><button class="b" id="boot-undo">Use Rockbox logo</button><button class="b go" id="boot-save">Put on iPod</button></div>
       <p class="hint">Use Rockbox logo puts the original Rockbox program back. Updating Rockbox does that too, and then you can put your picture on again.</p>
     </div>
-    <div class="panel" role="tabpanel" id="p-icons" aria-labelledby="t-icons" hidden><h2>Icons</h2><p class="hint">Use a picture or an image link for any icon, and type the name you want under it.</p><ul id="icons"></ul></div>
+    <div class="panel" role="tabpanel" id="p-icons" aria-labelledby="t-icons" hidden><h2>Icon pack</h2><p class="hint">Changes all the icons at once. Their names stay.</p>
+      <div id="packs" class="styles" role="group" aria-label="Icon pack"></div>
+      <ul id="own-packs" class="styles cards" hidden></ul>
+      <form id="pack-form" class="line" autocomplete="off"><label class="f">Keep these icons as a pack <input type="text" id="pack-name" maxlength="24" spellcheck="false" placeholder="Name"></label><button class="b" id="pack-save">Save pack</button></form>
+      <p id="pack-err" class="err" role="alert" hidden></p>
+      <h2 class="next">Icons</h2><p class="hint">Use a picture or an image link for any icon, and type the name you want under it.</p><ul id="icons"></ul></div>
     <div class="panel" role="tabpanel" id="p-list" aria-labelledby="t-list" hidden><h2>List style</h2><p class="hint">How songs, albums and settings are listed on the iPod.</p><div id="lists" class="styles" role="group" aria-label="List style"></div>
+      <h2 class="next">Text size</h2>
+      <div class="pair"><span id="l-list">Lists</span><div class="seg" role="group" aria-labelledby="l-list" data-big="bigList"><button data-on="">Normal</button><button data-on="1">Large</button></div></div>
+      <div class="pair"><span id="l-names">Icon names</span><div class="seg" role="group" aria-labelledby="l-names" data-big="bigNames"><button data-on="">Normal</button><button data-on="1">Large</button></div></div>
+      <p class="hint">Large icon names put four icons in a row instead of five.</p>
       <h2 class="next">CD Player style</h2><p class="hint">The screen you see while a song plays.</p><div id="players" class="styles" role="group" aria-label="CD Player style"></div>
       <h2 class="next">USB picture</h2><p class="hint">What the iPod shows while it is connected to your PC.</p><div id="usbs" class="styles" role="group" aria-label="USB picture"></div></div>
     <div class="panel" role="tabpanel" id="p-color" aria-labelledby="t-color" hidden>
@@ -50,6 +59,10 @@
       <h2 class="next">Monochrome</h2><p class="hint">Fades the whole theme from full color to black and white.</p>
       <label class="s"><span class="vals"><span>Amount</span><output id="mono-out" for="mono">Off</output></span><input type="range" id="mono" min="0" max="100" value="0"></label>
       <p class="hint" id="art-note" hidden>Album covers keep their colors, because the iPod draws them itself.</p>
+      <h2 class="next">Text on the wallpaper</h2><p class="hint">Icon names, and lists and song names that have no window.</p>
+      <div class="seg wide" id="tx" role="group" aria-label="Text color"><button data-c="#ffffff">White</button><button data-c="#000000">Black</button><button data-c="">Other</button></div>
+      <p id="tx-warn" class="warn" hidden>This color is hard to read on your wallpaper.</p>
+      <div class="pick" id="tx-tools" role="group" aria-label="Any text color" hidden></div>
       <h2 class="next">Highlight</h2><p class="hint">The bar behind the selected item.</p><div id="sw" class="sw" role="group" aria-label="Highlight colors"></div>
       <div class="pick" id="hl-tools" role="group" aria-label="Highlight color"></div><p class="warn" id="hl-warn" hidden>White text will be hard to read on this color. Try a darker one.</p><p class="warn" id="hl-blend" hidden>The highlight bar is hard to tell apart from the wallpaper. Try a darker or lighter color.</p>
     </div>
