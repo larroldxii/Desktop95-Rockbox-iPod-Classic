@@ -29,7 +29,7 @@ Want the plain theme without an app? Unzip [Desktop95-theme.zip](downloads/Deskt
 
 ![The nine CD Player screens](screenshots/cd-players.gif)
 
-The Hi-Fi level meters follow the music on each side and the volume, here turned down and up again:
+The Hi-Fi level meters follow the music on each side, whatever the volume is. Here a loud part, a quiet one, and one that plays on the left only:
 
 ![Hi-Fi level meters](screenshots/hifi-meters.gif)
 
@@ -129,9 +129,9 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-2.14.0-Setup.exe) (2.14.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-2.14.0-no-setup.zip) (2.14.0): unzip it and run Desktop95.exe. Keep both files together.
-- [Android app](downloads/Desktop95-2.14.0.apk) (2.14.0)
+- [Windows setup](downloads/Desktop95-2.15.0-Setup.exe) (2.15.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-2.15.0-no-setup.zip) (2.15.0): unzip it and run Desktop95.exe. Keep both files together.
+- [Android app](downloads/Desktop95-2.15.0.apk) (2.15.0)
 - [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 

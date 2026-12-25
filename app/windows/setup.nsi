@@ -1,4 +1,4 @@
-; Setup file for the Windows app. usage: makensis -DAPP=<the built .exe> -DOUT=<setup.exe> -DVERSION=2.14.0 setup.nsi   (full paths)
+; Setup file for the Windows app. usage: makensis -DAPP=<the built .exe> -DOUT=<setup.exe> -DVERSION=2.15.0 setup.nsi   (full paths)
 ; Installs for the current user only, so Windows doesn't ask for an administrator.
 Unicode true
 Target amd64-unicode
@@ -70,7 +70,7 @@ Section "${NAME}"
     Abort "Setup was canceled because the app is open."
   ${EndIf}
   SetOverwrite on
-  ; Microsoft's file that shows the app's window. Versions up to 2.14.0 kept it in the app's data folder.
+  ; Microsoft's file that shows the app's window. Versions up to 2.15.0 kept it in the app's data folder.
   File "/oname=WebView2Loader.dll" "webview2/WebView2Loader.dll"
   Delete "$LOCALAPPDATA\Desktop95\WebView2Loader.dll"
   WriteUninstaller "$INSTDIR\Uninstall.exe"

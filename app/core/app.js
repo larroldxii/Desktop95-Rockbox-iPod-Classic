@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="2.14.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
+const VERSION="2.15.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
 // The icon keys match icon-*.bmp; n = positions in T.names used for the label under it.
 const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["radio",[10]],["item",[]]];
 const SWATCHES=["#000080","#800000","#C04000","#806000","#006000","#006868","#0050A0","#4B0082","#800060","#404040","#000000","#A01040"];
@@ -239,7 +239,7 @@ function paintPlay(x,id){
   m.frame.forEach(([k,l,t])=>x.drawImage(pic(k),l,t));
   if(m.bar)playBar(x);
   m.show.forEach(([k,n,of,l,t])=>{const c=pic(k),h=c.height/of;if(k==="p-f"&&clock!==null)n=Math.floor(clock/200)%of;x.drawImage(c,0,n*h,c.width,h,l,t,c.width,h)});
-  m.bars.forEach(([back,front,l,t,part,thumb])=>{const b=pic(back),f=m.fill?.[0]===front?progress(m.fill):pic(front),w=Math.round(b.width*(front==="meter"&&clock!==null?.74*loud(back.endsWith("r")?1:0):part));x.drawImage(b,l,t);x.drawImage(f,0,0,w,b.height,l,t,w,b.height);if(thumb){const k=pic(thumb);x.drawImage(k,l+w-(k.width>>1),t)}});
+  m.bars.forEach(([back,front,l,t,part,thumb])=>{const b=pic(back),f=m.fill?.[0]===front?progress(m.fill):pic(front),w=Math.round(b.width*(front==="meter"&&clock!==null?loud(back.endsWith("r")?1:0):part));x.drawImage(b,l,t);x.drawImage(f,0,0,w,b.height,l,t,w,b.height);if(thumb){const k=pic(thumb);x.drawImage(k,l+w-(k.width>>1),t)}});
   if(m.spec)spectrum(x,m.spec,pic("spec"),pic("specback"));
   texts(x,m);if(m.art)x.drawImage(S.covers[id],m.art[0],m.art[1])}
 // Left and right take turns. Every bar follows the loudness of its side, up to a longest length that changes five times a second.
@@ -497,7 +497,7 @@ function lockWps(s,m){
 function build(id){
   const f={},part=partColors(),L=T.lists[S.list],P=T.players[S.play],fill=s=>s.replace(/\{\{N(\d+)\}\}/g,(_,i)=>S.names[i].trim()).replaceAll("{{ID}}",id).replace(/\{\{(\w+)\}\}/g,(_,k)=>toned(part[k]).slice(1).toUpperCase());
   const quick=KEYS.filter(([k])=>S.quick[k]);
-  f[`themes/${id}.cfg`]=text(fill(T.cfg).replace("008080",toned("#008080").slice(1).toUpperCase())+(T.locks[S.lock]?"# the screen stays on when the hold switch is turned on, or the lock screen could not be seen\nbacklight on button hold: normal\n":"")+(S.play==="hifi"?"# the level meters start at -36 dB instead of -60, so that they move with the music\npeak meter dbfs: on\npeak meter min: 36\npeak meter max: 0\n":P?.spec?"# the full range for the bars of the player\npeak meter dbfs: on\npeak meter min: 60\npeak meter max: 0\n":"")+deskCfg()+(quick.length?"# the settings on the Quick Screen\n"+quick.map(([k])=>`qs ${k}: ${S.quick[k]}\n`).join(""):""));
+  f[`themes/${id}.cfg`]=text(fill(T.cfg).replace("008080",toned("#008080").slice(1).toUpperCase())+(T.locks[S.lock]?"# the screen stays on when the hold switch is turned on, or the lock screen could not be seen\nbacklight on button hold: normal\n":"")+(S.play==="hifi"?"# the level meters start at -24 dB instead of -60, so that they move with the music\npeak meter dbfs: on\npeak meter min: 24\npeak meter max: 0\n":P?.spec?"# the full range for the bars of the player\npeak meter dbfs: on\npeak meter min: 60\npeak meter max: 0\n":"")+deskCfg()+(quick.length?"# the settings on the Quick Screen\n"+quick.map(([k])=>`qs ${k}: ${S.quick[k]}\n`).join(""):""));
   // The first line and the color-*.bmp files remember the full colors, so the slider still works after reopening.
   f[`wps/${id}.sbs`]=text((S.mono?`# MONOCHROME ${S.mono} ${S.hl.slice(1).toUpperCase()}\n`:"")+(P?`# PLAYER ${S.play}\n`:"")+(S.scheme==="classic"?"":`# SCHEME ${S.scheme} ${COLORS.map(k=>S.colors[k].slice(1).toUpperCase()).join(" ")}\n`)+(S.text==="#ffffff"&&!S.bigList&&!S.bigNames?"":`# TEXT ${S.text.slice(1).toUpperCase()} ${S.bigList?"large":"normal"} ${S.bigNames?"large":"normal"}\n`)+(T.locks[S.lock]?`# LOCK ${S.lock}\n`:"")+(S.look==="l95"?"":`# LOOK ${S.look}\n`)+fill(lockSbs(deskSbs(resize(L?L.sbs:T.sbs,S.list)),T.locks[S.lock]))
     .replace("# USB picture: plug",(quick.length?`# Quick Screen: ${KEYS.map(([k])=>S.quick[k]||"as it is").join(", ")}\n`:"")+(S.ask==="none"&&S.say==="none"?"":`# Windows: ${S.ask}, ${S.say}\n`)+(S.info==="none"&&S.typing==="none"?"":`# Details: ${S.info}, ${S.typing}\n`)+deskNote()+`# USB picture: ${S.usb}`).replace(/(%Vl\(usb,\d+,\d+,(\d+),\d+,-\)\n%x\(cable,usb\.bmp,)\d+/,(_,a,w)=>a+(USB[S.usb].mid?w-200>>1:w-200)));
