@@ -1,11 +1,32 @@
 //! What the app needs from the computer: a window, the connected players and the user's folders.
 
 use serde::Serialize;
+use std::path::Path;
 
 #[derive(Serialize)]
 pub struct Device {
     pub id: String,
     pub label: String,
+}
+
+/// A connected iPod, with or without Rockbox.
+pub struct Drive {
+    pub id: String,
+    pub label: String,
+    /// The file system, such as "FAT32", or empty if unknown.
+    pub format: String,
+    pub read_only: bool,
+}
+
+/// Drives with Rockbox on them.
+pub fn find_devices() -> Vec<Device> {
+    let with_rockbox = drives().0.into_iter().filter(|d| Path::new(&d.id).join(".rockbox").is_dir());
+    with_rockbox.map(|d| Device { id: d.id, label: d.label }).collect()
+}
+
+/// Rockbox's folder, or the one Apple's own firmware keeps the music in.
+fn is_ipod(root: &Path) -> bool {
+    [".rockbox", "iPod_Control"].iter().any(|dir| root.join(dir).is_dir())
 }
 
 #[derive(Clone, Copy)]
@@ -18,11 +39,12 @@ pub use imp::*;
 
 #[cfg(windows)]
 mod imp {
-    use super::{Device, Folder};
+    use super::{is_ipod, Drive, Folder};
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::{env, io, ptr};
-    use windows_sys::Win32::Foundation::SYSTEMTIME;
+    use windows_sys::Win32::Foundation::{ERROR_UNRECOGNIZED_VOLUME, SYSTEMTIME};
+    use windows_sys::Win32::System::SystemServices::FILE_READ_ONLY_VOLUME;
     use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
     use windows_sys::Win32::System::Com::CoTaskMemFree;
     use windows_sys::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS};
@@ -100,34 +122,45 @@ mod imp {
         unsafe { MessageBoxW(ptr::null_mut(), wide(s).as_ptr(), wide("Desktop95").as_ptr(), MB_ICONERROR) };
     }
 
-    /// Drives with Rockbox on them.
-    pub fn find_devices() -> Vec<Device> {
+    /// The connected iPods, and whether there is also a removable drive that Windows can't read.
+    pub fn drives() -> (Vec<Drive>, bool) {
         // SAFETY: no pointers. Stops "insert a disk" pop-ups for empty card readers.
-        let drives = unsafe {
+        let letters = unsafe {
             SetErrorMode(SEM_FAILCRITICALERRORS);
             GetLogicalDrives()
         };
-        (2..26u8)
-            .filter(|i| drives >> i & 1 == 1)
-            .filter_map(|i| {
-                let letter = (b'A' + i) as char;
-                let root = format!("{letter}:\\");
-                let path = wide(&root);
-                // SAFETY: the path ends in 0.
-                let kind = unsafe { GetDriveTypeW(path.as_ptr()) };
-                if ![DRIVE_REMOVABLE, DRIVE_FIXED].contains(&kind) || !Path::new(&root).join(".rockbox").is_dir() {
-                    return None;
-                }
-                let mut name = [0u16; 64];
-                // SAFETY: the path ends in 0, the buffer is passed with its length, and the rest may be null.
-                let ok = unsafe {
-                    GetVolumeInformationW(path.as_ptr(), name.as_mut_ptr(), name.len() as u32, ptr::null_mut(), ptr::null_mut(), ptr::null_mut(), ptr::null_mut(), 0)
-                };
-                let name = if ok != 0 { from_wide(&name) } else { String::new() };
-                let name = if name.is_empty() { "Rockbox player" } else { &name };
-                Some(Device { label: format!("{name} ({letter}:)"), id: root })
-            })
-            .collect()
+        let (mut found, mut unreadable) = (vec![], false);
+        for i in (2..26u8).filter(|i| letters >> i & 1 == 1) {
+            let letter = (b'A' + i) as char;
+            let root = format!("{letter}:\\");
+            let path = wide(&root);
+            // SAFETY: the path ends in 0.
+            let kind = unsafe { GetDriveTypeW(path.as_ptr()) };
+            if ![DRIVE_REMOVABLE, DRIVE_FIXED].contains(&kind) {
+                continue;
+            }
+            let (mut name, mut format, mut flags) = ([0u16; 64], [0u16; 64], 0u32);
+            // SAFETY: the path ends in 0, the buffers are passed with their lengths, and the rest may be null.
+            let ok = unsafe {
+                GetVolumeInformationW(path.as_ptr(), name.as_mut_ptr(), name.len() as u32, ptr::null_mut(), ptr::null_mut(), &mut flags, format.as_mut_ptr(), format.len() as u32)
+            } != 0;
+            let error = io::Error::last_os_error().raw_os_error();
+            if !ok && kind == DRIVE_REMOVABLE && error == Some(ERROR_UNRECOGNIZED_VOLUME as i32) {
+                unreadable = true;
+            }
+            if !is_ipod(Path::new(&root)) {
+                continue;
+            }
+            let name = if ok { from_wide(&name) } else { String::new() };
+            let name = if name.is_empty() { "iPod" } else { &name };
+            found.push(Drive {
+                label: format!("{name} ({letter}:)"),
+                id: root,
+                format: if ok { from_wide(&format) } else { String::new() },
+                read_only: ok && flags & FILE_READ_ONLY_VOLUME != 0,
+            });
+        }
+        (found, unreadable)
     }
 
     pub fn user_folder(folder: Folder) -> PathBuf {
@@ -165,7 +198,7 @@ mod imp {
 /// D95_IPOD is a folder that plays the iPod, D95_HOME one that holds Documents and Downloads.
 #[cfg(not(windows))]
 mod imp {
-    use super::{Device, Folder};
+    use super::{is_ipod, Drive, Folder};
     use std::path::{Path, PathBuf};
     use std::{env, io};
 
@@ -185,9 +218,10 @@ mod imp {
         eprintln!("{s}");
     }
 
-    pub fn find_devices() -> Vec<Device> {
-        let there = env::var("D95_IPOD").ok().filter(|d| Path::new(d).join(".rockbox").is_dir());
-        there.into_iter().map(|id| Device { id, label: "Test iPod".into() }).collect()
+    pub fn drives() -> (Vec<Drive>, bool) {
+        let there = env::var("D95_IPOD").ok().filter(|d| is_ipod(Path::new(d)));
+        let drive = |id| Drive { id, label: "Test iPod".into(), format: "FAT32".into(), read_only: false };
+        (there.into_iter().map(drive).collect(), false)
     }
 
     pub fn user_folder(folder: Folder) -> PathBuf {

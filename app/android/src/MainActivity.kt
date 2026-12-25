@@ -30,6 +30,8 @@ class MainActivity : Activity() {
     private fun presets(q: JSONObject) = Presets(File(filesDir, if (q.optString("kind") == "packs") "packs" else "presets"))
     private var picture: ValueCallback<Array<Uri>>? = null
     @Volatile private var folderCall = 0
+    /** The folder chosen last, also when there is no Rockbox in it. */
+    @Volatile private var chosen: Uri? = null
     @Volatile private var zipCall = 0
     @Volatile private var zipData: ByteArray? = null
 
@@ -89,6 +91,7 @@ class MainActivity : Activity() {
         when (method) {
             "find" -> rememberedDevice()?.let { done(id, it) } ?: askFolder(id)
             "pick" -> askFolder(id)
+            "check" -> done(id, Check.run(this, contentResolver, chosen ?: savedFolder()))
             "themes" -> themes(q).let { done(id, JSONObject().put("all", JSONArray(it.all())).put("ours", JSONArray(it.ours())).put("used", it.used() ?: JSONObject.NULL)) }
             "read" -> {
                 val answer = JSONObject()
@@ -128,6 +131,11 @@ class MainActivity : Activity() {
             }
             "keep-startup" -> {
                 startup(q).write(Base64.decode(q.getString("data"), Base64.DEFAULT))
+                done(id, true)
+            }
+            "open-link" -> {
+                val url = Check.LINKS[q.getString("name")] ?: throw IOException("Unknown page")
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 done(id, true)
             }
             "open-releases" -> {
@@ -182,11 +190,13 @@ class MainActivity : Activity() {
     private fun device(tree: Uri) =
         JSONArray().put(JSONObject().put("id", tree.toString()).put("label", SafStore(contentResolver, tree).label))
 
+    private fun savedFolder(): Uri? = getPreferences(MODE_PRIVATE).getString("tree", null)?.let(Uri::parse)
+
     /** The iPod chosen last time, or null if it isn't plugged in now. */
     private fun rememberedDevice(): JSONArray? {
-        val saved = getPreferences(MODE_PRIVATE).getString("tree", null) ?: return null
+        val saved = savedFolder() ?: return null
         return try {
-            device(Uri.parse(saved))
+            device(saved).also { chosen = saved }
         } catch (e: IOException) {
             null
         } catch (e: RuntimeException) {
@@ -229,6 +239,9 @@ class MainActivity : Activity() {
 
     private fun folderChosen(id: Int, uri: Uri?) {
         if (uri == null) return done(id, null)
+        chosen = uri
+        // The setup check then says what is missing.
+        if (uri.authority == STORAGE && !SafStore(contentResolver, uri, anyFolder = true).hasRockbox) return done(id, JSONArray())
         val found = device(uri)
         contentResolver.takePersistableUriPermission(uri, READ_WRITE)
         getPreferences(MODE_PRIVATE).edit().putString("tree", uri.toString()).apply()
@@ -276,6 +289,8 @@ class MainActivity : Activity() {
         const val PICTURE = 1
         const val FOLDER = 2
         const val ZIP = 3
+
+        const val STORAGE = "com.android.externalstorage.documents"
 
         /** Where new versions come out. */
         const val RELEASES = "https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest"

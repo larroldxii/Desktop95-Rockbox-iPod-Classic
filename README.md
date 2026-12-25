@@ -1,24 +1,61 @@
 # Desktop95 for iPod Classic and iPod Video
 
-A Windows 95 look for the iPod Classic and the 5th gen iPod (iPod Video) running [Rockbox](https://www.rockbox.org), and two Desktop95 apps to customize it: one for Windows (Rust) and one for Android (Kotlin).
+Make your iPod look like an old computer. Desktop95 is a theme for the iPod Classic and the 5th gen iPod (iPod Video) running [Rockbox](https://www.rockbox.org), with an app for Windows and one for Android to design your own version of it.
 
-![The Desktop95 app](screenshots/app.png)
+**[Download the newest version](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest)** · [How to](#how-to) · [Tried on a real iPod?](#tried-on-a-real-ipod)
 
-In the apps you can change the wallpaper, icons, icon names, highlight color and a monochrome filter, and pick from five looks (Windows 95, 3.1, 98, XP and classic Mac), twelve color schemes (or make your own), six list styles, six CD Player screens, three lock screens, three icon packs and four pictures for the USB screen. What moves on the iPod, such as the level meters, moves in the preview too. Text can be any color, and lists and icon names come in two sizes. There is undo and redo for everything. Pictures come from a file or an image link. Presets keep whole designs in the app, and your own icons can be kept as a pack. A preset can be shared as one `.desktop95` file that others open in their app. Save the result as a new theme or overwrite one, so the iPod can hold many variations. The Save tab shows the Desktop95 themes on the iPod with a preview, and can open, rename, copy or delete them. Themes from elsewhere are left alone, and a backup is kept before anything is deleted or overwritten.
+![Choosing a look, a list style, a CD Player and a color scheme in the app, then saving the theme to the iPod](screenshots/app-tour.gif)
 
-![Looks](screenshots/looks.png)
-![Color schemes](screenshots/color-schemes.png)
-![Icon packs](screenshots/icon-packs.png)
+## How to
+
+You need an iPod Classic or a 5th gen iPod, its USB cable and a computer.
+
+1. **Put Rockbox on the iPod.** Get [Rockbox Utility](https://www.rockbox.org/wiki/RockboxUtility.html), choose your iPod in it, and install Rockbox 4.0 with its bootloader. The iPod must be in the Windows format, FAT32. One set up on a Mac [has to be changed first](https://www.rockbox.org/wiki/IpodConversionToFAT32.html), which erases it. Back up your music before you start.
+2. **Get the app.** On Windows, download the file ending in `Setup.exe` from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). On Android, the one ending in `.apk`, and a USB adapter for the iPod. Both may warn about an unknown publisher.
+3. **Connect the iPod and open the Save tab.** The setup check tells you what is still missing, such as Rockbox or the right version, and has a button for each thing you can fix. On Android, tap Find my iPod first and choose the iPod in the list.
+4. **Design it.** Pick a wallpaper, icons, styles and colors. The preview shows the iPod's screen, and everything can be undone.
+5. **Save it.** Name the theme and press Save to iPod. You can keep as many as you like.
+6. **Choose it on the iPod.** Eject the iPod, then open Settings > Theme Settings > Browse Theme Files and pick your theme.
+
+![The setup check in the Save tab, on an iPod without Rockbox](screenshots/setup-check.png)
+
+Want the plain theme without an app? Unzip [Desktop95-theme.zip](downloads/Desktop95-theme.zip) onto the iPod's main folder, then do step 6.
+
+## What you can change
+
+**Six CD Player screens.** The level meters and the flying songs move on the iPod too.
+
+![The six CD Player screens](screenshots/cd-players.gif)
 
 The Hi-Fi level meters follow the music on each side and the volume, here turned down and up again:
 
 ![Hi-Fi level meters](screenshots/hifi-meters.gif)
-![Text color and size](screenshots/text-options.png)
+
+**Five looks:** Windows 95, 3.1, 98, XP and classic Mac.
+
+![Looks](screenshots/looks.png)
+
+**Twelve color schemes**, or make your own.
+
+![Color schemes](screenshots/color-schemes.png)
+
+**Six list styles**
 
 ![List styles](screenshots/list-styles.png)
-![CD Player styles](screenshots/cd-player-styles.png)
+
+**Three icon packs**, or your own pictures, names and packs.
+
+![Icon packs](screenshots/icon-packs.png)
+
+**Text** in any color and two sizes.
+
+![Text color and size](screenshots/text-options.png)
+
+**Four pictures for the USB screen**
 
 ![The four USB pictures, each in another list style](screenshots/usb-screen.png)
+
+There is also a highlight color, a black and white filter, and undo and redo for everything. Pictures come from a file or an image link. Presets keep whole designs in the app, and one can be shared as a `.desktop95` file that others open in theirs. The Save tab shows the Desktop95 themes on the iPod and can open, rename, copy or delete them. Themes from elsewhere are left alone, and a backup is kept before anything is deleted or overwritten.
 
 ## Lock screen
 
@@ -48,23 +85,33 @@ The app checks the result before it replaces the file, and the bootloader isn't 
 
 If the iPod doesn't start: hold Menu and Select until it restarts, then hold Select and Play for disk mode. Connect it, open the hidden `.rockbox` folder, delete `rockbox.ipod`, and rename `Desktop95-startup-original.ipod` to `rockbox.ipod`.
 
-## Download
+## Tried on a real iPod?
+
+| Part | Simulator or automatic tests | Real device |
+| --- | --- | --- |
+| A theme saved with the app | Yes, both iPods | Yes, an iPod Classic (Command Prompt list style, own wallpaper) |
+| Newer screens: looks, lock screens, level meters that follow the volume | Yes, both iPods | Not confirmed yet |
+| 5th gen iPod (iPod Video) | Yes | Not confirmed yet |
+| Custom Rockbox: full-screen startup, progress bar, lock screen in menus | Yes, both iPods | **Not confirmed yet** |
+| Startup strip | Yes, on program files built from source | Not confirmed yet |
+| Windows app | File handling and the editor, on Linux | Not confirmed yet, setup check included |
+| Android app | The editor, in a browser | Not confirmed yet, setup check included |
+
+"Simulator" means the Rockbox 4.0 simulators for `ipod6g` and `ipodvideo`, 320x240. Tried something that isn't confirmed? Please [open an issue](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/issues) and say how it went.
+
+## All downloads
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-2.5.0-Setup.exe) (2.5.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-2.5.0.exe) (2.5.0): just run it.
-- [Android app](downloads/Desktop95-2.5.0.apk) (2.5.0)
+- [Windows setup](downloads/Desktop95-2.6.0-Setup.exe) (2.6.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-2.6.0.exe) (2.6.0): just run it.
+- [Android app](downloads/Desktop95-2.6.0.apk) (2.6.0)
 - [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 
-The iPod needs Rockbox installed first. The apps come from an unknown publisher as far as Windows and Android can tell, so both may warn before running them.
+The setup check never installs or changes Rockbox itself, it only links to the official pages. The apps come from an unknown publisher as far as Windows and Android can tell, so both may warn before running them.
 
 When the app starts it asks GitHub for the newest version number, and tells you if there is a newer one. Nothing about you or your iPod is sent.
-
-## Status
-
-Tested in the Rockbox 4.0 simulators of both iPods (targets `ipod6g` and `ipodvideo`, 320x240), with the editor tested in Chrome on Linux. The startup screen was tested on Rockbox 4.0 program files built from source. A saved theme has been seen running on a real iPod Classic. The custom Rockbox, the Windows app and the Android app are not yet confirmed on real devices.
 
 ## What's here
 

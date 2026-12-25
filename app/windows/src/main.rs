@@ -1,6 +1,7 @@
 //! Desktop95 for Windows: shows the shared editor (../core) in a window and gives it access to the iPod.
 #![windows_subsystem = "windows"]
 
+mod check;
 mod link;
 mod platform;
 mod presets;

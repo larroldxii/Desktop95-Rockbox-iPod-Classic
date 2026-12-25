@@ -1,6 +1,6 @@
 //! A small web server that only this PC can reach. It serves the editor and answers its requests.
 
-use crate::{link, platform, presets, startup, store};
+use crate::{check, link, platform, presets, startup, store};
 use serde_json::{json, Value};
 use std::error::Error;
 use std::io::Read;
@@ -100,6 +100,7 @@ fn api(method: &str, body: &[u8]) -> Result<Value, store::Error> {
     let value = match method {
         "ping" => return Ok(json!(true)),
         "find" => serde_json::to_value(platform::find_devices()),
+        "check" => serde_json::to_value(check::run()),
         "themes" => serde_json::to_value(store::list_themes(&store::rockbox(&q.dev)?)?),
         "read" => serde_json::to_value(store::read_theme(&store::rockbox(&q.dev)?, &q.theme)?),
         "save" => {
@@ -122,6 +123,11 @@ fn api(method: &str, body: &[u8]) -> Result<Value, store::Error> {
         "startup" => serde_json::to_value(startup::read(&store::rockbox(&q.dev)?)?),
         "keep-startup" => {
             startup::write(&store::rockbox(&q.dev)?, &q.data.0)?;
+            return Ok(json!(true));
+        }
+        "open-link" => {
+            let Some(url) = check::link(&q.name) else { return Err(store::Error::Told("unknown page".into())) };
+            platform::open_link(url)?;
             return Ok(json!(true));
         }
         "open-releases" => {

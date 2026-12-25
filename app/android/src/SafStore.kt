@@ -12,8 +12,9 @@ import java.io.IOException
  * Android's storage provider names documents "VOLUME:path", so files are reached by path. That also
  * works for .rockbox itself, which pickers hide because its name starts with a dot.
  */
-class SafStore(private val resolver: ContentResolver, private val tree: Uri) : Store {
+class SafStore(private val resolver: ContentResolver, private val tree: Uri, anyFolder: Boolean = false) : Store {
     private val rockbox: String
+    val hasRockbox: Boolean
     private val foldersMade = HashSet<String>()
 
     init {
@@ -25,12 +26,17 @@ class SafStore(private val resolver: ContentResolver, private val tree: Uri) : S
             id.endsWith(":") -> "$id.rockbox"
             else -> "$id/.rockbox"
         }
-        if (type(rockbox) != Document.MIME_TYPE_DIR)
+        hasRockbox = type(rockbox) == Document.MIME_TYPE_DIR
+        if (!hasRockbox && !anyFolder)
             throw IOException("There is no Rockbox in the folder you chose. Choose the iPod's top folder, and check that Rockbox is installed on it.")
     }
 
     val label: String
         get() = rockbox.substringBefore(':').let { if (it == "primary") "This phone (test folder)" else "iPod ($it)" }
+
+    /** Whether the chosen folder can be reached now. */
+    val isThere: Boolean
+        get() = type(DocumentsContract.getTreeDocumentId(tree)) != null
 
     private fun uri(id: String): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
 

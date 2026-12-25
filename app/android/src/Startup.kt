@@ -52,6 +52,13 @@ class Startup(private val store: Store, private val builds: (String) -> ByteArra
     }
 
     companion object {
+        /** For the setup check: "good", "missing" or "damaged", and whether it is the app's own build. */
+        fun state(store: Store): Pair<String, Boolean> {
+            if (!store.has(PROGRAM)) return Pair("missing", false)
+            val data = store.read(PROGRAM)
+            return if (sound(data)) Pair("good", find(data, OURS) >= 0) else Pair("damaged", false)
+        }
+
         const val PROGRAM = "rockbox.ipod"
         const val ORIGINAL = "Desktop95-startup-original.ipod"
         private const val FRESH = "rockbox-new.ipod"

@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="2.5.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
+const VERSION="2.6.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
 // The icon keys match icon-*.bmp; n = positions in T.names used for the label under it.
 const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["radio",[10]],["item",[]]];
 const SWATCHES=["#000080","#800000","#C04000","#806000","#006000","#006868","#0050A0","#4B0082","#800060","#404040","#000000","#A01040"];
@@ -635,13 +635,45 @@ async function loadThemes(){
   if(dev())info=await Host.themes(dev());
   info.ours.forEach(t=>$("over").add(new Option(t,t)));if(info.ours.includes(keep))$("over").value=keep;refresh();showThemes()}
 async function work(msg,fn){busy=true;fail();say(msg);refresh();let end="Ready";try{end=await fn()||end}catch(e){fail(e.message||String(e));end="Ready"}busy=false;refresh();say(end)}
+// The setup check. The native side reports what is on the iPod, and this puts it into words: [state, title, text, button, action].
+const MODELS={ipod6g:"iPod Classic",ipodvideo:"iPod Video (5th gen)"};
+function setupSteps(look,d){
+  const pc=Host.android?" Rockbox Utility runs on a computer.":"",get=["Get Rockbox",()=>Host.openLink("rockbox")],fat=["How to change it",()=>Host.openLink("fat32")];
+  const later=(...t)=>t.map(x=>["later",x,""]),rest=["Rockbox is installed","The right iPod","Rockbox 4.0","Rockbox starts"];
+  if(!d)return[look.unreadable?["bad","A drive that can't be read",`${Host.android?"Your phone":"Windows"} can't read a drive that is connected. If that is your iPod, it was probably set up on a Mac. Rockbox needs it in the Windows format, FAT32. Changing that erases the iPod, so back up your music first.`,...fat]
+    :look.waiting?["bad","No iPod chosen yet","A USB drive is connected. If it is your iPod, tap Find my iPod and choose it in the list."]
+    :["bad","No iPod found",Host.none+" Still nothing? Put it in disk mode: hold Menu and Select until it restarts, then hold Select and Play."],...later(...rest)];
+  const out=[/^(FAT.*)?$/i.test(d.format)?d.read_only?["bad","The iPod is write-protected",`${d.label} can be read, but nothing can be saved on it.`]:["ok","iPod connected",d.label]
+    :["bad","The iPod has the wrong format",`${d.label} has the format ${d.format}. Rockbox only works with FAT32. Changing that erases the iPod, so back up your music first.`,...fat]];
+  if(!d.rockbox)return[...out,["bad","Rockbox isn't installed",(Host.android?"There is no Rockbox in the folder you chose. Choose the iPod's top folder. If you did, Rockbox isn't installed yet.":"Rockbox isn't on this iPod yet.")+" Get Rockbox Utility, choose your iPod in it and install Rockbox with its bootloader."+pc,...get],...later(...rest.slice(1))];
+  out.push(d.program==="good"?["ok",rest[0],""]:["bad","Rockbox is incomplete",`Rockbox's program file is ${d.program==="missing"?"missing":"damaged or for another player"}. Install Rockbox again with Rockbox Utility.`+pc,...get]);
+  out.push(MODELS[d.target]?["ok",rest[1],MODELS[d.target]]:d.target?["bad","Rockbox for another player",`This Rockbox is for another player (${d.target}). Desktop95 is made for the iPod Classic and the 5th gen iPod.`]:["unsure","Unknown iPod","The app can't tell which iPod this Rockbox is for, because its rockbox-info.txt is missing."]);
+  const v=/^v?(\d+)\.(\d+)(?![\d.]*\d*-?[a-f\d]{7})/.exec(d.version),n=v&&v[1]*100+ +v[2];
+  out.push(n===400?["ok",rest[2],""]:n&&n<400?["bad","Rockbox is too old",`This iPod has Rockbox ${d.version}, which is too old for these themes. Update it with Rockbox Utility.`+pc,...get]
+    :["unsure","Another Rockbox version",d.version?`This iPod has Rockbox ${d.version}. Desktop95 was only tested with 4.0. Themes may work, but the full-screen startup won't.`:"The app can't tell which version of Rockbox this is. Desktop95 is made for 4.0.",...get]);
+  out.push(d.started?["ok",rest[3],"It has run on this iPod before."]:["unsure","Rockbox hasn't started yet","There is no sign yet that Rockbox has run on this iPod. Eject it, then hold Menu and Select until it restarts. If Apple's own menu comes up, install Rockbox again and include the bootloader."+pc,...get]);
+  out.push(d.full?["ok","Custom Rockbox","Full-screen startup and the lock screen in menus work."]:["extra","Custom Rockbox (optional)","For a full-screen startup picture and the lock screen in menus. You can add it in the Wallpaper tab, under Startup screen.",...(n===400&&d.program==="good"?["Show me",()=>{tab("t-wall");$("boot-size").scrollIntoView({block:"center"});$("boot-size").querySelector("button").focus({preventScroll:true})}]:[])]);
+  return out}
+const MARK={ok:["✓","Done"],bad:["!","Missing"],unsure:["?","Check this"],extra:["+","Optional"],later:["","Not checked yet"]};
+async function checkSetup(){
+  let look;try{look=await Host.check()}catch{$("check").hidden=true;return}
+  const steps=setupSteps(look,look.ipods.find(d=>d.id===dev())||look.ipods.find(d=>d.rockbox)||look.ipods[0]),count=s=>steps.filter(x=>x[0]===s).length,bad=count("bad"),warn=count("unsure");
+  $("check-sum").textContent=bad?"Setup check: something is missing":warn?`Setup check: ${warn===1?"one thing":warn+" things"} to look at`:"Setup check: your iPod is ready";
+  $("check").className=bad?"bad":warn?"unsure":"ok";$("check").open=!!(bad||warn);$("check").hidden=false;
+  $("steps").replaceChildren(...steps.map(([state,title,note,label,act])=>{
+    const li=document.createElement("li"),mark=document.createElement("i"),b=document.createElement("div"),h=document.createElement("b"),vh=document.createElement("span");
+    li.className=state;mark.textContent=MARK[state][0];mark.setAttribute("aria-hidden","true");h.textContent=title;vh.className="vh";vh.textContent=`: ${MARK[state][1]}`;h.append(vh);b.append(h);
+    if(note){const p=document.createElement("p");p.textContent=note;b.append(p)}
+    if(label){const go=document.createElement("button");go.className="b";go.textContent=label;go.onclick=async()=>{try{await act()}catch(e){fail(e.message||String(e))}};b.append(go)}
+    li.append(mark,b);return li}))}
+$("how").onclick=()=>Host.openLink("help").catch(e=>fail(e.message));
 async function found(list){
   const was=dev();devices=list;thumbsOf.clear();$("dev").replaceChildren(...list.map(d=>new Option(d.label,d.id)));if(list.some(d=>d.id===was))$("dev").value=was;$("dev-row").hidden=!list.length;
-  $("dev-state").textContent=list.length?"Rockbox found.":Host.none;await loadThemes()}
+  $("dev-state").textContent=list.length?"Rockbox found.":"No iPod with Rockbox found.";try{await loadThemes()}finally{await checkSetup()}}
 $("find").textContent=Host.findLabel;
 $("find").onclick=()=>work("Looking for the iPod…",async()=>{const l=await Host.find();if(l)await found(l);return dev()?"iPod found":"No iPod found"});
-if(Host.pick){$("folder").hidden=false;$("folder").onclick=()=>work("Waiting for you to choose…",async()=>{const l=await Host.pick();if(l)await found(l);return l?"iPod found":"No folder chosen"})}
-$("dev").onchange=()=>{thumbsOf.clear();work("Reading themes…",loadThemes)};
+if(Host.pick){$("folder").hidden=false;$("folder").onclick=()=>work("Waiting for you to choose…",async()=>{const l=await Host.pick();if(l)await found(l);return l?dev()?"iPod found":"No Rockbox in that folder":"No folder chosen"})}
+$("dev").onchange=()=>{thumbsOf.clear();work("Reading themes…",async()=>{await loadThemes();await checkSetup()})};
 document.querySelectorAll("[name=mode]").forEach(r=>r.onchange=()=>{fail();refresh()});
 $("over").onchange=refresh;
 const openTheme=id=>work("Opening…",async()=>{
@@ -713,5 +745,5 @@ $("zip").onclick=()=>{if(ready())work("Saving…",async()=>{const{id}=await chos
   S.usbs={};for(const k in T.usb)S.usbs[k]=readBmp(b64bytes(T.usb[k]));
   S.packs={stock:S.stock};for(const id in T.packs){S.packs[id]={};for(const[k]of ICONS)S.packs[id][k]=await toCanvas("data:image/png;base64,"+T.packs[id][k])}
   tab("t-wall");sync();refresh();clean=mark();now=snap();showPresets().catch(e=>preFail(e.message));showPacks().catch(e=>packFail(e.message));
-  if(Host.auto)$("find").click();lookForNews();
+  if(Host.auto)$("find").click();else checkSetup();lookForNews();
 })();

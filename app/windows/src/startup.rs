@@ -50,6 +50,15 @@ fn program(rb: &Path) -> Result<Vec<u8>, Error> {
     }
 }
 
+/// For the setup check: "good", "missing" or "damaged", and whether it is the app's own build.
+pub fn state(rb: &Path) -> (&'static str, bool) {
+    match fs::read(rb.join(PROGRAM)) {
+        Ok(data) if sound(&data) => ("good", find(&data, OURS).is_some()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => ("missing", false),
+        _ => ("damaged", false),
+    }
+}
+
 /// The same check the iPod's bootloader makes, for the iPod Classic (ip6g) and the 5th gen iPod (ipvd).
 fn sound(data: &[u8]) -> bool {
     let start: u32 = match data.get(4..HEADER) {
