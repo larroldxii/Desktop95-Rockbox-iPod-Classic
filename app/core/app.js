@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="2.12.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
+const VERSION="2.13.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
 // The icon keys match icon-*.bmp; n = positions in T.names used for the label under it.
 const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["radio",[10]],["item",[]]];
 const SWATCHES=["#000080","#800000","#C04000","#806000","#006000","#006868","#0050A0","#4B0082","#800060","#404040","#000000","#A01040"];
@@ -578,7 +578,7 @@ const crc=u=>{let c=~0;for(const b of u)c=CRC[(c^b)&255]^c>>>8;return~c>>>0};
 function zip(files){
   const now=new Date(),time=now.getHours()<<11|now.getMinutes()<<5|now.getSeconds()>>1,date=now.getFullYear()-1980<<9|now.getMonth()+1<<5|now.getDate(),parts=[],dir=[];let off=0,n=0;
   for(const[k,u]of Object.entries(files)){
-    const name=text(".rockbox/"+k),head=new DataView(new ArrayBuffer(26));
+    const name=text(k),head=new DataView(new ArrayBuffer(26));
     head.setUint16(0,20,true);head.setUint16(2,2048,true);head.setUint16(6,time,true);head.setUint16(8,date,true);head.setUint32(10,crc(u),true);head.setUint32(14,u.length,true);head.setUint32(18,u.length,true);head.setUint16(22,name.length,true);
     const hb=new Uint8Array(head.buffer),c=new DataView(new ArrayBuffer(14));c.setUint32(10,off,true);
     parts.push(Uint8Array.of(80,75,3,4),hb,name,u);dir.push(Uint8Array.of(80,75,1,2,20,0),hb,new Uint8Array(c.buffer),name);off+=30+name.length+u.length;n++}
@@ -592,7 +592,7 @@ function ask(title,msg,buttons){return new Promise(done=>{
   $("dlg-t").textContent=title;$("dlg-m").textContent=msg;$("dlg-b").replaceChildren(...buttons.map(([t,v],i)=>{const b=document.createElement("button");b.className="b"+(i===buttons.length-1?" go":"");b.textContent=t;b.onclick=()=>{$("dlg").close(v)};return b}));
   $("dlg").returnValue="";$("dlg").onclose=()=>done($("dlg").returnValue);$("dlg").showModal()})}
 function tab(id){for(const t of document.querySelectorAll("[role=tab]")){const on=t.id===id;t.setAttribute("aria-selected",on);t.tabIndex=on?0:-1;$(t.getAttribute("aria-controls")).hidden=!on}}
-document.querySelectorAll("[role=tab]").forEach((t,i,all)=>{t.onclick=()=>{tab(t.id);if(t.id==="t-list"&&!["play","usb","quick","ask","say","info","typing"].includes(S.view))showView("list");else draw();if(t.id==="t-save")drawThumbs()};t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=all[(i+d+all.length)%all.length];n.click();n.focus()}}});
+document.querySelectorAll("[role=tab]").forEach((t,i,all)=>{t.onclick=()=>{tab(t.id);if(t.id==="t-list"&&!["play","usb","quick","ask","say","info","typing"].includes(S.view))showView("list");else draw();if(t.id==="t-save"){zipNote();drawThumbs()}};t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=all[(i+d+all.length)%all.length];n.click();n.focus()}}});
 function showView(v){S.view=v;document.querySelectorAll("[data-view]").forEach(o=>o.setAttribute("aria-pressed",o.dataset.view===v));draw()}
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
 let onPick;
@@ -843,7 +843,7 @@ $("news-go").onclick=()=>{Host.openReleases().catch(()=>{});$("news").hidden=tru
 let devices=[],info={all:[],ours:[]},busy=false;
 const mode=()=>document.querySelector("[name=mode]:checked").value,dev=()=>$("dev").value;
 function refresh(){
-  const has=!!dev(),over=mode()==="over";$("save").disabled=busy||!has;$("zip").disabled=busy;$("find").disabled=busy;
+  const has=!!dev(),over=mode()==="over";$("save").disabled=busy||!has;$("zip").disabled=busy;zipNote();$("find").disabled=busy;
   $("new-fields").hidden=over;$("over-fields").hidden=!over;$("over").disabled=!over||!info.ours.length;$("load").disabled=busy||!over||!$("over").value;
   if(!info.ours.length&&!$("over").options.length)$("over").add(new Option(has?"No Desktop95 themes on this iPod":"Find your iPod first",""))}
 async function loadThemes(){
@@ -949,7 +949,87 @@ $("save").onclick=()=>{if(ready())work("Saving…",async()=>{
   if(over&&await ask("Overwrite theme",`Replace "${id}" with this design?\n\nA copy of the old one is kept in ${Host.backups}.`,[["Cancel",""],["Overwrite","y"]])!=="y")return;
   say(`Saving ${id}…`);await Host.save(dev(),id,over,enc(build(id)));thumbsOf.delete(id);await loadThemes();
   await ask("Saved",`"${id}" is on your iPod.\n\n${Host.eject}\n\nOn the iPod, choose it in Settings > Theme Settings > Browse Theme Files.`,[["OK","ok"]]);return`Saved ${id}`})};
-$("zip").onclick=()=>{if(ready())work("Saving…",async()=>{const{id}=await chosen(),where=await Host.file(id+"-theme.zip",bytesB64(zip(build(id))));return where?"Saved to "+where:"Not saved"})};
+
+/* ---------- share as zip: a theme, and the startup if wanted, that others copy onto their iPod without this app ---------- */
+const IPODS={ip6g:"iPod Classic",ipvd:"iPod 5th gen"},PAGE="https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic";
+const needsOurs=()=>S.added.some(a=>a.id!=="bm"&&S.menu.includes(a.id));
+let zipBoot=true;
+function zipNote(){
+  const box=$("zip-boot");box.disabled=busy||!S.bootFull;box.checked=S.bootFull&&zipBoot;
+  $("zip-note").textContent=!S.bootFull?"To include a startup screen, choose Full screen in the Wallpaper tab first.":box.checked?"Packs the startup screen from the Wallpaper tab, for the iPod Classic and the 5th gen iPod.":needsOurs()?"Without it, some of the icons you added won't show on their iPod.":"Only the theme."}
+$("zip-boot").onchange=e=>{zipBoot=e.target.checked;zipNote()};
+const inFolder=(folder,files)=>Object.fromEntries(Object.entries(files).map(([k,u])=>[`${folder}.rockbox/${k}`,u]));
+// The steps for whoever gets the zip. Windows line ends, so that every Notepad shows them right.
+function steps(id,boot){
+  const from=boot?`"1 Theme"`:"this folder",mac=boot?"1 Theme/.rockbox":".rockbox";
+  return text(`${id}
+A Windows 95 style theme for iPods with Rockbox, made with Desktop95.
+You don't need the Desktop95 app. You only copy files.
+
+BEFORE YOU START
+- Your iPod needs Rockbox 4.0. If you don't have it, get it at https://www.rockbox.org
+- It has to be an iPod Classic or an iPod 5th gen (iPod Video).
+- Unzip this file on your computer first, then connect the iPod.
+- On a Mac, don't drag the folders with Finder. It can replace the whole
+  .rockbox folder on the iPod, and Rockbox with it. See ON A MAC below.
+
+${boot?"STEP 1: THE THEME":"THE THEME"}
+1. Open ${from} and copy the folder .rockbox in it.
+2. Paste it into the iPod's main folder, where the iPod already has a
+   .rockbox folder. If Windows asks, let it merge the folders and replace files.
+3. Eject the iPod and unplug it.
+4. On the iPod: Settings > Theme Settings > Browse Theme Files > ${id}
+${boot?`
+STEP 2: THE FULL-SCREEN STARTUP (you can skip this)
+This replaces Rockbox's program file, rockbox.ipod, with a changed build of
+Rockbox 4.0. Only do it if your iPod has Rockbox 4.0 (on the iPod: System >
+Rockbox Info).${needsOurs()?" Some icons of this theme only show with it.":""}
+1. Open the .rockbox folder on the iPod. Can't see it? In File Explorer, turn on
+   View > Show > Hidden items.
+2. Rename rockbox.ipod to Desktop95-startup-original.ipod
+   This is your way back. If a file with that name is already there, leave both
+   files as they are.
+3. Open the folder for your iPod, and copy rockbox.ipod from it into the .rockbox
+   folder on the iPod.
+     "2 Startup for iPod Classic"  6th and 7th gen, with a metal front
+     "2 Startup for iPod 5th gen"  iPod Video, with a plastic front
+   Don't unplug the iPod until rockbox.ipod is there again.
+4. Eject the iPod and unplug it. Hold Menu and Select until it restarts.
+
+TO GET THE OLD STARTUP BACK
+In .rockbox on the iPod, delete rockbox.ipod and rename
+Desktop95-startup-original.ipod to rockbox.ipod. Or install Rockbox 4.0 again
+with Rockbox Utility.
+
+IF ROCKBOX DOESN'T START
+Hold Menu and Select until the iPod restarts, then hold Select and Play. The iPod
+is now in disk mode and shows up on your computer. Put the old startup back as
+above. Your music isn't touched.
+`:""}
+ON A MAC
+Open Terminal in this folder. Type the line${boot?"s":""} below with your iPod's name in place
+of IPOD.
+  cp -RX "${mac}" /Volumes/IPOD/
+${boot?`For step 2, with "iPod 5th gen" in place of "iPod Classic" if that is yours:
+  cp -n /Volumes/IPOD/.rockbox/rockbox.ipod /Volumes/IPOD/.rockbox/Desktop95-startup-original.ipod
+  cp -X "2 Startup for iPod Classic/rockbox.ipod" /Volumes/IPOD/.rockbox/
+`:""}
+ABOUT
+Desktop95: ${PAGE}
+${boot?`The startup is a changed build of Rockbox 4.0 (December 2026). Rockbox is
+Copyright the Rockbox contributors and is free software under the GNU General
+Public License, version 2 or later, without any warranty. The license is in
+Rockbox-license.txt. The source code, with all changes, is at
+${PAGE}/releases/tag/v${VERSION}
+This build is not made or supported by the Rockbox project.
+`:""}`.replace(/\n/g,"\r\n"))}
+async function sharedZip(id,boot){
+  const files={"READ ME FIRST.txt":steps(id,boot),...inFolder(boot?"1 Theme/":"",build(id))};
+  if(!boot)return zip(files);
+  const b=await Host.builds(),pic=pixels565(bootCanvas(S.boot,true));files["Rockbox-license.txt"]=b64bytes(b.license);
+  for(const m in IPODS){const full=b64bytes(b[m]);files[`2 Startup for ${IPODS[m]}/rockbox.ipod`]=withStartup(full,null,full,pic,barOf(S.boot),S.bootSound)}
+  return zip(files)}
+$("zip").onclick=()=>{if(ready())work("Packing…",async()=>{const{id}=await chosen(),where=await Host.file(id+"-theme.zip",bytesB64(await sharedZip(id,$("zip-boot").checked)));return where?"Saved to "+where:"Not saved"})};
 
 (async()=>{
   const im=b=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src="data:image/png;base64,"+b});

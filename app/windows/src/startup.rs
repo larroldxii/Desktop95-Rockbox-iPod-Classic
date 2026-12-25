@@ -28,11 +28,26 @@ pub struct Startup {
     full: Bytes,
 }
 
+const CLASSIC: &[u8] = include_bytes!("../../core/startup/ip6g.ipod");
+const VIDEO: &[u8] = include_bytes!("../../core/startup/ipvd.ipod");
+
 fn full_build(program: &[u8]) -> &'static [u8] {
     match &program[4..HEADER] {
-        b"ip6g" => include_bytes!("../../core/startup/ip6g.ipod"),
-        _ => include_bytes!("../../core/startup/ipvd.ipod"),
+        b"ip6g" => CLASSIC,
+        _ => VIDEO,
     }
+}
+
+/// Both full-screen builds and their license, for a theme that is shared as a zip.
+#[derive(Serialize)]
+pub struct Builds {
+    ip6g: Bytes,
+    ipvd: Bytes,
+    license: Bytes,
+}
+
+pub fn builds() -> Builds {
+    Builds { ip6g: Bytes(CLASSIC.to_vec()), ipvd: Bytes(VIDEO.to_vec()), license: Bytes(include_bytes!("../../core/startup/COPYING").to_vec()) }
 }
 
 pub fn read(rb: &Path) -> Result<Startup, Error> {

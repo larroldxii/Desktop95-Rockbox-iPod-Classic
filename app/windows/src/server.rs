@@ -120,6 +120,7 @@ fn api(method: &str, body: &[u8]) -> Result<Value, store::Error> {
             return Ok(json!(true));
         }
         "file" => serde_json::to_value(store::save_file(&platform::user_folder(platform::Folder::Downloads), &q.name, &q.data)?),
+        "builds" => serde_json::to_value(startup::builds()),
         "startup" => serde_json::to_value(startup::read(&store::rockbox(&q.dev)?)?),
         "keep-startup" => {
             startup::write(&store::rockbox(&q.dev)?, &q.data.0)?;

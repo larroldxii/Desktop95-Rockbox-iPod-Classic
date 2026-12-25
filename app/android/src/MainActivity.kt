@@ -123,6 +123,10 @@ class MainActivity : Activity() {
                     .setType(if (q.getString("name").endsWith(".zip")) "application/zip" else "application/octet-stream").putExtra(Intent.EXTRA_TITLE, q.getString("name"))
                 start(id, intent, ZIP)
             }
+            "builds" -> {
+                val asset = { name: String -> Base64.encodeToString(assets.open("startup/$name").use { it.readBytes() }, Base64.NO_WRAP) }
+                done(id, JSONObject().put("ip6g", asset("ip6g.ipod")).put("ipvd", asset("ipvd.ipod")).put("license", asset("COPYING")))
+            }
             "startup" -> {
                 val startup = startup(q)
                 val now = startup.now()
