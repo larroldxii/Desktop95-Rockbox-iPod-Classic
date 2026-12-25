@@ -21,7 +21,8 @@ extra["docs/Desktop95-font-notice.txt"]=b64("docs/Desktop95-font-notice.txt")
 # bitmap font for the preview: per glyph [advance, w, h, xoff, yoff, hex rows]
 def bdf(name,last):
     g={}; cur=None; asc=0; bits=None
-    for l in open(os.path.join(src,"fonts",name+".bdf"),errors="replace"):
+    at=os.path.join(src,"fonts",name+".bdf")
+    for l in open(at if os.path.exists(at) else os.path.join(players,"out-roles",name+".bdf"),errors="replace"):   # the Led fonts are made by amp.py
         p=l.split()
         if not p: continue
         if p[0]=="FONT_ASCENT": asc=int(p[1])

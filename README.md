@@ -23,9 +23,9 @@ Want the plain theme without an app? Unzip [Desktop95-theme.zip](downloads/Deskt
 
 ## What you can change
 
-**Six CD Player screens.** The level meters and the flying songs move on the iPod too.
+**Nine CD Player screens.** The level meters, the spectrum and the flying songs move on the iPod too. The spectrum follows how loud each side of the song is, not its real tones, because Rockbox themes can't measure those.
 
-![The six CD Player screens](screenshots/cd-players.gif)
+![The nine CD Player screens](screenshots/cd-players.gif)
 
 The Hi-Fi level meters follow the music on each side and the volume, here turned down and up again:
 
@@ -55,9 +55,11 @@ The Hi-Fi level meters follow the music on each side and the volume, here turned
 
 ![The four USB pictures, each in another list style](screenshots/usb-screen.png)
 
-**The Quick Screen** is a small window in your look, instead of Rockbox's plain page. Hold Menu to open it, press a side of the click wheel to change the setting beside that arrow, and press Select to close it. Rockbox sets only Shuffle and Repeat at first. To fill an empty place, hold Select on a setting in Rockbox's menus and choose Set as Top Quickscreen Item or Set as Bottom Quickscreen Item.
+**The Quick Screen** is a small window in your look, instead of Rockbox's plain page. Hold Menu to open it, press a side of the click wheel to change the setting beside that arrow, and press Select to close it. You choose its four settings in the app, and they apply when you pick the theme on the iPod.
 
 ![The Quick Screen in five looks and a dark color scheme](screenshots/quick-screen.png)
+
+![Choosing the four settings in the app](screenshots/quick-screen-app.png)
 
 There is also a highlight color, a black and white filter, and undo and redo for everything. Pictures come from a file or an image link. Presets keep whole designs in the app, and one can be shared as a `.desktop95` file that others open in theirs. The Save tab shows the Desktop95 themes on the iPod and can open, rename, copy or delete them. Themes from elsewhere are left alone, and a backup is kept before anything is deleted or overwritten.
 
@@ -96,7 +98,7 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 | Part | Simulator or automatic tests | Real device |
 | --- | --- | --- |
 | A theme saved with the app | Yes, both iPods | Yes, an iPod Classic (Command Prompt list style, own wallpaper) |
-| Newer screens: looks, lock screens, Quick Screen, level meters that follow the volume | Yes, both iPods | Not confirmed yet |
+| Newer screens: looks, lock screens, Quick Screen, level meters and spectrum | Yes, both iPods | Not confirmed yet |
 | 5th gen iPod (iPod Video) | Yes | Not confirmed yet |
 | Custom Rockbox: full-screen startup, progress bar, startup sound, lock screen in menus | Yes, both iPods | **Not confirmed yet** |
 | Startup strip | Yes, on program files built from source | Not confirmed yet |
@@ -109,9 +111,9 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-2.8.0-Setup.exe) (2.8.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-2.8.0.exe) (2.8.0): just run it.
-- [Android app](downloads/Desktop95-2.8.0.apk) (2.8.0)
+- [Windows setup](downloads/Desktop95-2.9.0-Setup.exe) (2.9.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-2.9.0.exe) (2.9.0): just run it.
+- [Android app](downloads/Desktop95-2.9.0.apk) (2.9.0)
 - [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 

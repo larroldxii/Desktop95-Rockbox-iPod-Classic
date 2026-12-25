@@ -178,5 +178,6 @@ line(14,163,"* %?mp<Nothing is playing.|Press Play to pause it.|Press Play to re
 line(14,179,"* Press Menu. No music will be lost.")
 sunken(d,14,200,305,214,PAPER); s.bar_(17,203,286,9,NAVY,PAPER,9)
 s.text(14,219,292,16,3,"%pc / %pt   %?mv(2)<Volume %pv dB|Song %pp of %pe>%ar%bl%%",None,W); s.done()
+exec(open(os.path.join(H,"amp.py")).read())
 for x in(".pil",".pbm"): os.remove(os.path.join(H,"tmp"+ROLES+x))
 json.dump(META,open(os.path.join(H,"players"+ROLES+".json"),"w"),indent=1)
