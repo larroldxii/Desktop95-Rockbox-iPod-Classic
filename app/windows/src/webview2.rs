@@ -1,17 +1,16 @@
 //! Finds Microsoft's WebView2 loader without needing its DLL next to the .exe.
 //!
 //! The MinGW build of the webview2 crates imports WebView2Loader.dll, and Windows would refuse to start an .exe
-//! that has no such file beside it. So Microsoft's DLL travels inside the .exe, is unpacked to the app's data folder,
-//! and the two functions wry needs from it are defined here and passed on.
+//! that has no such file beside it. So the two functions wry needs from it are defined here and passed on to the DLL
+//! in the app's own folder, where setup and the zip put it. Without it, the app opens in a browser window instead.
 
-use crate::platform::{data_folder, wide};
+use crate::platform::wide;
 use std::ffi::c_void;
 use std::sync::OnceLock;
-use std::{fs, mem, process, ptr};
+use std::{env, mem, ptr};
 use windows_sys::Win32::Foundation::HMODULE;
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
-const DLL: &[u8] = include_bytes!("../webview2/WebView2Loader.dll");
 const E_FAIL: i32 = 0x8000_4005_u32 as i32;
 
 type Create = unsafe extern "system" fn(*const u16, *const u16, *mut c_void, *mut c_void) -> i32;
@@ -24,21 +23,14 @@ struct Loader {
 
 static LOADER: OnceLock<Option<Loader>> = OnceLock::new();
 
-/// Unpacks and loads the DLL. Returns false if that isn't possible.
+/// Loads the DLL. Returns false if that isn't possible.
 pub fn prepare() -> bool {
     LOADER.get_or_init(load).is_some()
 }
 
 fn load() -> Option<Loader> {
-    let folder = data_folder();
-    let path = folder.join("WebView2Loader.dll");
-    if !fs::read(&path).is_ok_and(|have| have == DLL) {
-        fs::create_dir_all(&folder).ok()?;
-        let fresh = folder.join(format!("WebView2Loader-{}.tmp", process::id()));
-        fs::write(&fresh, DLL).ok()?;
-        fs::rename(&fresh, &path).ok()?;
-    }
-    // SAFETY: the DLL is Microsoft's, just compared byte for byte, and these are its documented signatures.
+    let path = env::current_exe().ok()?.with_file_name("WebView2Loader.dll");
+    // SAFETY: the full path of Microsoft's DLL, which came with the app, and these are its documented signatures.
     unsafe {
         let dll: HMODULE = LoadLibraryW(wide(path.to_str()?).as_ptr());
         if dll.is_null() {

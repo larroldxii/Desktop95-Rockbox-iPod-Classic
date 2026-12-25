@@ -1,4 +1,4 @@
-; Setup file for the Windows app. usage: makensis -DAPP=<the built .exe> -DOUT=<setup.exe> -DVERSION=2.13.0 setup.nsi   (full paths)
+; Setup file for the Windows app. usage: makensis -DAPP=<the built .exe> -DOUT=<setup.exe> -DVERSION=2.14.0 setup.nsi   (full paths)
 ; Installs for the current user only, so Windows doesn't ask for an administrator.
 Unicode true
 Target amd64-unicode
@@ -22,6 +22,7 @@ RequestExecutionLevel user
 BrandingText "${NAME} ${VERSION}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${NAME}"
+VIAddVersionKey "CompanyName" "larroldxii"
 VIAddVersionKey "FileDescription" "${NAME} Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
@@ -69,6 +70,9 @@ Section "${NAME}"
     Abort "Setup was canceled because the app is open."
   ${EndIf}
   SetOverwrite on
+  ; Microsoft's file that shows the app's window. Versions up to 2.14.0 kept it in the app's data folder.
+  File "/oname=WebView2Loader.dll" "webview2/WebView2Loader.dll"
+  Delete "$LOCALAPPDATA\Desktop95\WebView2Loader.dll"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
   WriteRegStr HKCU "${REMOVE}" "DisplayName" "${NAME}"
@@ -98,6 +102,7 @@ Section "Uninstall"
   ${EndIf}
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"
+  Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   ; The app's own browser cache.

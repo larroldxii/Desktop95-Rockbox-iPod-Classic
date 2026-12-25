@@ -46,11 +46,11 @@ mod imp {
     use windows_sys::Win32::Foundation::{ERROR_UNRECOGNIZED_VOLUME, SYSTEMTIME};
     use windows_sys::Win32::System::SystemServices::FILE_READ_ONLY_VOLUME;
     use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
-    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED};
     use windows_sys::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS};
     use windows_sys::Win32::System::SystemInformation::GetLocalTime;
-    use windows_sys::Win32::UI::Shell::{FOLDERID_Documents, FOLDERID_Downloads, SHGetKnownFolderPath};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+    use windows_sys::Win32::UI::Shell::{FOLDERID_Documents, FOLDERID_Downloads, SHGetKnownFolderPath, ShellExecuteW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, SW_SHOWNORMAL};
 
     const DRIVE_REMOVABLE: u32 = 2;
     const DRIVE_FIXED: u32 = 3;
@@ -114,7 +114,17 @@ mod imp {
 
     /// In the browser the user normally uses.
     pub fn open_link(url: &str) -> io::Result<()> {
-        Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn().map(drop)
+        // SAFETY: the strings end in 0 and outlive the call, and the rest may be null.
+        let done = unsafe {
+            let com = CoInitializeEx(ptr::null(), COINIT_APARTMENTTHREADED as u32) >= 0;
+            let done = ShellExecuteW(ptr::null_mut(), wide("open").as_ptr(), wide(url).as_ptr(), ptr::null(), ptr::null(), SW_SHOWNORMAL);
+            if com {
+                CoUninitialize();
+            }
+            done as usize
+        };
+        // Up to 32 means an error.
+        if done > 32 { Ok(()) } else { Err(io::Error::other("Windows couldn't open the browser.")) }
     }
 
     pub fn show_error(s: &str) {

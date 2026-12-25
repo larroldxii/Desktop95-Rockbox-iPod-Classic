@@ -21,6 +21,8 @@ You need an iPod Classic or a 5th gen iPod, its USB cable and a computer.
 
 Want the plain theme without an app? Unzip [Desktop95-theme.zip](downloads/Desktop95-theme.zip) onto the iPod's main folder, then do step 6.
 
+**Does Malwarebytes or another antivirus close the app?** The app isn't digitally signed, and changing Rockbox's program file on the iPod can look like ransomware to it. Don't restart the iPod yet. Open `.rockbox` on it and check that `rockbox.ipod` is there. The app keeps your original beside it, as `Desktop95-startup-original.ipod`. You can also put the startup on without the app touching the iPod: use **Share as zip** in the Save tab and copy the files over by hand.
+
 ## What you can change
 
 **Nine CD Player screens.** The level meters, the spectrum and the flying songs move on the iPod too. The spectrum follows how loud each side of the song is, not its real tones, because Rockbox themes can't measure those.
@@ -127,9 +129,9 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-2.13.0-Setup.exe) (2.13.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-2.13.0.exe) (2.13.0): just run it.
-- [Android app](downloads/Desktop95-2.13.0.apk) (2.13.0)
+- [Windows setup](downloads/Desktop95-2.14.0-Setup.exe) (2.14.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-2.14.0-no-setup.zip) (2.14.0): unzip it and run Desktop95.exe. Keep both files together.
+- [Android app](downloads/Desktop95-2.14.0.apk) (2.14.0)
 - [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 
@@ -152,7 +154,7 @@ You need Python 3 with Pillow, ImageMagick, and a Rockbox source checkout with i
 
 ```sh
 sh app/looks.sh ROCKBOX               # the theme on its own (theme/Desktop95-theme.zip), and app/core/template.js with all five looks
-sh app/windows/build.sh /full/path/out.exe /full/path/setup.exe
+sh app/windows/build.sh /full/path/out.zip /full/path/setup.exe
 KOTLIN_HOME=... KEYSTORE_PASSWORD=... sh app/android/build.sh /full/path/key.jks /full/path/out.apk
 ```
 

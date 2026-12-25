@@ -1,8 +1,8 @@
 1 ICON "app.ico"
 1 24 "app.manifest"
 1 VERSIONINFO
-FILEVERSION 2,13,0,0
-PRODUCTVERSION 2,13,0,0
+FILEVERSION 2,14,0,0
+PRODUCTVERSION 2,14,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -10,8 +10,13 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Desktop95"
       VALUE "ProductName", "Desktop95"
-      VALUE "FileVersion", "2.13.0.0"
-      VALUE "ProductVersion", "2.13.0.0"
+      VALUE "CompanyName", "larroldxii"
+      VALUE "LegalCopyright", "MIT License"
+      VALUE "InternalName", "desktop95"
+      VALUE "OriginalFilename", "Desktop95.exe"
+      VALUE "Comments", "https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic"
+      VALUE "FileVersion", "2.14.0.0"
+      VALUE "ProductVersion", "2.14.0.0"
     END
   END
   BLOCK "VarFileInfo"

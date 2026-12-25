@@ -128,6 +128,7 @@ fn theme_file(name: &str) -> Option<(&str, String)> {
 }
 
 pub fn list_themes(rb: &Path) -> Result<Themes, Error> {
+    let _ = finish(rb); // what can't be finished now is tried again before the next change
     let mut out = Themes { all: BTreeSet::new(), ours: BTreeSet::new(), used: used_theme(rb) };
     for dir in ["themes", "wps"] {
         for name in names(&rb.join(dir))?.iter().filter(|n| !n.starts_with('.')) {
@@ -203,17 +204,103 @@ pub fn save_theme(rb: &Path, documents: &Path, q: &Request) -> Result<(), Error>
     } else if list_themes(rb)?.all.iter().any(|n| n.eq_ignore_ascii_case(theme)) {
         return told("There is already a theme with that name on this iPod.");
     }
-    // The .cfg goes last, so a half-copied theme never shows up in the iPod's list.
-    let cfg = format!("themes/{theme}.cfg");
-    let (last, first): (Vec<_>, Vec<_>) = q.files.iter().partition(|(p, _)| **p == cfg);
-    for (path, data) in first.into_iter().chain(last) {
-        write_file(&rb.join(path), &data.0)?;
+    let files = q.files.iter().map(|(path, data)| (path.clone(), data.0.as_slice()));
+    Ok(put_theme(rb, theme, files)?)
+}
+
+/// Where a theme is put together. Rockbox doesn't show names that start with a dot.
+const STAGE: &str = ".desktop95-new";
+/// The pictures that a new version of a theme takes the place of, until it is complete.
+const OLD: &str = ".desktop95-old";
+/// The last file in STAGE. It holds the theme's name, and for a renamed theme a second line with the old one.
+const READY: &str = "ready";
+
+/// Writes a complete theme next to the others, then moves it into place. If the app is closed or the cable is pulled
+/// before it is complete, the iPod keeps what it had. After that, `finish` does the rest the next time.
+fn put_theme<'a>(rb: &Path, theme: &str, files: impl Iterator<Item = (String, &'a [u8])>) -> io::Result<()> {
+    finish(rb)?;
+    let (stage, pictures) = (rb.join(STAGE), format!("wps/{theme}/"));
+    fs::create_dir_all(stage.join("pictures"))?;
+    for (path, data) in files {
+        let place = match (path.strip_prefix(&pictures), path.strip_prefix("wps/").or(path.strip_prefix("themes/")).and_then(theme_file)) {
+            (Some(name), _) => stage.join("pictures").join(name),
+            (_, Some((_, kind))) => stage.join(kind),
+            _ => rb.join(path), // fonts and notes, which themes share
+        };
+        write_file(&place, data)?;
     }
-    Ok(())
+    write_file(&stage.join(READY), theme.as_bytes())?;
+    finish(rb)
+}
+
+/// Moves a complete theme from STAGE into place, or clears away one that never got complete. Every step can be repeated.
+fn finish(rb: &Path) -> io::Result<()> {
+    let (stage, old, wps) = (rb.join(STAGE), rb.join(OLD), rb.join("wps"));
+    if !stage.is_dir() {
+        return Ok(());
+    }
+    let ready = fs::read_to_string(stage.join(READY)).unwrap_or_default();
+    let (theme, from) = ready.split_once('\n').unwrap_or((&ready, ""));
+    if !valid_name(theme) || !(from.is_empty() || valid_name(from)) {
+        return fs::remove_dir_all(&stage);
+    }
+    fs::create_dir_all(rb.join("themes"))?;
+    fs::create_dir_all(&wps)?;
+    let new = if from.is_empty() { stage.join("pictures") } else { wps.join(from) };
+    let place = wps.join(theme);
+    if new.is_dir() {
+        if place.is_dir() {
+            move_to(&place, &old)?;
+        }
+        move_to(&new, &place)?;
+    }
+    for kind in ["sbs", "wps", "cfg"] {
+        let (file, folder) = (stage.join(kind), if kind == "cfg" { "themes" } else { "wps" });
+        if file.is_file() {
+            move_to(&file, &rb.join(folder).join(format!("{theme}.{kind}")))?;
+        }
+        if !from.is_empty() {
+            gone(fs::remove_file(rb.join(folder).join(format!("{from}.{kind}"))))?;
+        }
+    }
+    // Anything the person put into the theme's folder stays.
+    for name in names(&old)?.iter().filter(|n| !may_write(&format!("wps/{theme}/{n}"), theme) && !place.join(n).exists()) {
+        move_to(&old.join(name), &place.join(name))?;
+    }
+    gone(fs::remove_dir_all(&old))?;
+    fs::remove_dir_all(&stage)
+}
+
+/// Windows refuses to move files that a virus scanner or File Explorer is just looking at, so this waits a little.
+fn move_to(from: &Path, to: &Path) -> io::Result<()> {
+    for _ in 0..30 {
+        match fs::rename(from, to) {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(32) => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            done => return done,
+        }
+    }
+    fs::rename(from, to)
+}
+
+fn gone(r: io::Result<()>) -> io::Result<()> {
+    r.or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
 }
 
 /// Copies a theme to a name that isn't in use yet.
 pub fn copy_theme(rb: &Path, from: &str, to: &str) -> Result<(), Error> {
+    let cfg = cfg_for(rb, from, to)?;
+    let mut files = vec![];
+    for path in theme_files(rb, from)? {
+        files.push((path.replacen(&format!("wps/{from}"), &format!("wps/{to}"), 1), fs::read(rb.join(&path))?));
+    }
+    files.push((format!("themes/{to}.cfg"), cfg.into_bytes()));
+    Ok(put_theme(rb, to, files.iter().map(|(path, data)| (path.clone(), data.as_slice())))?)
+}
+
+/// Checks both names, and returns the settings file for the new one.
+fn cfg_for(rb: &Path, from: &str, to: &str) -> Result<String, Error> {
     if !is_ours(rb, from) {
         return told("This theme wasn't made from Desktop95, so the app leaves it alone.");
     }
@@ -228,23 +315,20 @@ pub fn copy_theme(rb: &Path, from: &str, to: &str) -> Result<(), Error> {
     if !cfg.contains(&format!("{}sbs", place(to))) || !cfg.contains(&format!("{}wps", place(to))) {
         return told("This theme's settings file was changed by hand, so the app can't copy or rename it. Open it and save it as a new theme.");
     }
-    let copy = || -> io::Result<()> {
-        for path in theme_files(rb, from)? {
-            write_file(&rb.join(path.replacen(&format!("wps/{from}"), &format!("wps/{to}"), 1)), &fs::read(rb.join(&path))?)?;
-        }
-        // Last, so a half-copied theme never shows up in the iPod's list.
-        write_file(&rb.join(format!("themes/{to}.cfg")), cfg.as_bytes())
-    };
-    copy().map_err(|e| {
-        let _ = remove_files(rb, to);
-        e.into()
-    })
+    Ok(cfg)
 }
 
-/// The old name goes only when everything is there under the new one.
+/// Moves the folder with the pictures as a whole, so nothing in it is written again.
 pub fn rename_theme(rb: &Path, from: &str, to: &str) -> Result<(), Error> {
-    copy_theme(rb, from, to)?;
-    Ok(remove_files(rb, from)?)
+    let cfg = cfg_for(rb, from, to)?;
+    finish(rb)?;
+    let stage = rb.join(STAGE);
+    for kind in ["sbs", "wps"] {
+        write_file(&stage.join(kind), &fs::read(rb.join(format!("wps/{from}.{kind}")))?)?;
+    }
+    write_file(&stage.join("cfg"), cfg.as_bytes())?;
+    write_file(&stage.join(READY), format!("{to}\n{from}").as_bytes())?;
+    Ok(finish(rb)?)
 }
 
 /// Keeps a backup first, the same as before overwriting.
@@ -266,7 +350,6 @@ fn theme_files(rb: &Path, theme: &str) -> io::Result<Vec<String>> {
 }
 
 fn remove_files(rb: &Path, theme: &str) -> io::Result<()> {
-    let gone = |r: io::Result<()>| r.or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
     gone(fs::remove_file(rb.join(format!("themes/{theme}.cfg"))))?;
     for path in theme_files(rb, theme)? {
         gone(fs::remove_file(rb.join(path)))?;
@@ -463,5 +546,52 @@ mod tests {
         fs::write(&docs, b"a file where the folder should be").unwrap();
         assert!(save_theme(&rb, &docs, &request("Old", true, &["themes/Old.cfg"])).is_err());
         assert_eq!(fs::read(rb.join("themes/Old.cfg")).unwrap(), b"old");
+    }
+
+    /// Every place where the app could be closed while it saves over a theme: the iPod has the whole old theme or the whole new one.
+    #[test]
+    fn a_save_that_is_cut_off_leaves_a_whole_theme() {
+        let whole = |rb: &Path| -> String {
+            let read = |f: &str| fs::read_to_string(rb.join(f)).unwrap();
+            let all = ["themes/Old.cfg", "wps/Old.sbs", "wps/Old.wps", "wps/Old/icon-files.bmp", "wps/Old/wallpaper.bmp"].map(read);
+            assert!(all.iter().all(|t| *t == all[0]), "{all:?}");
+            assert_eq!(read("wps/Old/mine.txt"), "mine");
+            assert!(!rb.join(STAGE).exists() && !rb.join(OLD).exists());
+            all[0].clone()
+        };
+        let staged = ["pictures/icon-files.bmp", "pictures/wallpaper.bmp", "sbs", "wps", "cfg", READY];
+        // Cut off while the new one is being written: the old one is untouched and the rest is cleared away.
+        for n in 0..staged.len() {
+            let (rb, _) = setup(&format!("cut{n}"));
+            write_file(&rb.join("wps/Old/mine.txt"), b"mine").unwrap();
+            for f in &staged[..n] {
+                write_file(&rb.join(STAGE).join(f), b"new").unwrap();
+            }
+            list_themes(&rb).unwrap();
+            assert_eq!(whole(&rb), "old");
+            fs::remove_dir_all(rb.parent().unwrap()).unwrap();
+        }
+        // Cut off after any of the moves: the next look at the iPod finishes the new one.
+        for n in 0..6 {
+            let (rb, _) = setup(&format!("move{n}"));
+            write_file(&rb.join("wps/Old/mine.txt"), b"mine").unwrap();
+            for f in &staged {
+                write_file(&rb.join(STAGE).join(f), if *f == READY { b"Old" } else { b"new" }).unwrap();
+            }
+            let stage = rb.join(STAGE);
+            let moves = [
+                (rb.join("wps/Old"), rb.join(OLD)),
+                (stage.join("pictures"), rb.join("wps/Old")),
+                (stage.join("sbs"), rb.join("wps/Old.sbs")),
+                (stage.join("wps"), rb.join("wps/Old.wps")),
+                (stage.join("cfg"), rb.join("themes/Old.cfg")),
+            ];
+            for (from, to) in &moves[..n] {
+                fs::rename(from, to).unwrap();
+            }
+            list_themes(&rb).unwrap();
+            assert_eq!(whole(&rb), "new", "after {n} moves");
+            fs::remove_dir_all(rb.parent().unwrap()).unwrap();
+        }
     }
 }
