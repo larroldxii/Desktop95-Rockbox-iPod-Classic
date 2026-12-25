@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="2.6.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
+const VERSION="2.7.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
 // The icon keys match icon-*.bmp; n = positions in T.names used for the label under it.
 const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["radio",[10]],["item",[]]];
 const SWATCHES=["#000080","#800000","#C04000","#806000","#006000","#006868","#0050A0","#4B0082","#800060","#404040","#000000","#A01040"];
@@ -85,7 +85,7 @@ const taskColors=()=>T.task.map(k=>k==="WHITE"?"#ffffff":partColors()[k]);
 /* ---------- state ---------- */
 // What lies over each startup picture unless the user changes it: the logo and the "Starting iPod" window.
 function bootUsual(){return{sky:{logo:true,win:false},window:{logo:false,win:true},prompt:{logo:false,win:false},own:{logo:false,win:false}}}
-const S={view:"desk",wall:null,zoom:100,dark:0,cx:.5,cy:.5,color:"#008080",hl:"#000080",mono:0,list:"classic",play:"classic",scheme:"classic",colors:{...SCHEMES.classic.colors},own:null,text:"#ffffff",bigList:false,bigNames:false,usb:"plug",lock:"window",boot:"sky",bootOn:bootUsual(),bootFull:true,bootPos:50,bootPic:null,names:[...T.names],icons:{},covers:{},stock:{},pv:{}};
+const S={view:"desk",wall:null,zoom:100,dark:0,cx:.5,cy:.5,color:"#008080",hl:"#000080",mono:0,list:"classic",play:"classic",scheme:"classic",colors:{...SCHEMES.classic.colors},own:null,text:"#ffffff",bigList:false,bigNames:false,usb:"plug",lock:"window",boot:"sky",bootOn:bootUsual(),bootFull:true,bootSound:"chime",bootPos:50,bootPic:null,names:[...T.names],icons:{},covers:{},stock:{},pv:{}};
 {let id="l95";Object.defineProperty(S,"look",{enumerable:true,get:()=>id,set:v=>{if(!VARIANTS[v])v="l95";if(v!==id)Object.assign(T,VARIANTS[id=v])}})}
 function wallCanvas(){
   const c=canvas(W,H),x=c.getContext("2d");
@@ -245,7 +245,7 @@ const FULL=W*H*2,BOOT={w:W,h:98,y:10,size:W*98*2,probe:20132,bytes:"d9add9adb8a5
 const BAR={x:48,w:7,h:8,pitch:9,blocks:25,name:"Desktop95 bar 1\0"};
 const barColor=()=>S.look==="l95"?"#000080":"#"+LOOKS[S.look].colors[5];
 const barOf=id=>{const{logo,win}=S.bootOn[id==="own"&&!S.bootPic?"sky":id];return{y:logo?173:133,blocks:S.bootFull&&win?BAR.blocks:0}};
-function findBar(u){const p=[...BAR.name].map(c=>c.charCodeAt(0));for(let i=u.indexOf(p[0]);i>=0;i=u.indexOf(p[0],i+1))if(p.every((v,j)=>u[i+j]===v))return i+16;throw Error("This build of Rockbox is damaged. Install the app again.")}
+function findText(u,name){const p=[...name].map(c=>c.charCodeAt(0));for(let i=u.indexOf(p[0]);i>=0;i=u.indexOf(p[0],i+1))if(p.every((v,j)=>u[i+j]===v))return i+16;throw Error("This build of Rockbox is damaged. Install the app again.")}
 function bootCanvas(id,bare){
   const h=S.bootFull?H:BOOT.h,c=canvas(W,h),x=c.getContext("2d");
   if(id==="own"&&!S.bootPic)id="sky";
@@ -272,17 +272,41 @@ function summed(u,start){let sum=start;for(let i=8;i<u.length;i++)sum=sum+u[i]>>
 const OURS=[..."4.0-Desktop95"].map(c=>c.charCodeAt(0));
 const isOurs=u=>{for(let i=u.indexOf(OURS[0]);i>=0;i=u.indexOf(OURS[0],i+1))if(OURS.every((v,j)=>u[i+j]===v))return true;return false};
 // now = the program file on the iPod, kept = the copy made before the first change, if any, full = the app's build for this
-// iPod, pic = the new picture, or null for Rockbox's own logo, bar = where its blocks go. Returns the new file.
-function withStartup(now,kept,full,pic,bar){
+// iPod, pic = the new picture, or null for Rockbox's own logo, bar = where its blocks go, sound = one of SOUNDS or none. Returns the new file.
+function withStartup(now,kept,full,pic,bar,sound="none"){
   const model=String.fromCharCode(...now.subarray(4,8)),start=BOOT.sum[model];if(start===undefined)throw Error("This Rockbox is for another player. The startup screen works on the iPod Classic and the 5th gen iPod.");
   const at0=T.full[model],isFull=isOurs(now);
   if(isFull&&pic?.length!==FULL){if(!kept||findLogo(kept)<0)throw Error("The copy of the original Rockbox isn't on this iPod any more. Install Rockbox 4.0 again to get its logo back.");now=kept}
-  if(pic?.length===FULL){if(!isFull)withStartup(now,kept,full,null);const out=full.slice(),o=new DataView(out.buffer),b=findBar(out),c=rgb(barColor());out.set(pic,at0);[BAR.x,bar.y,BAR.w,BAR.h,BAR.pitch,bar.blocks,c[0]>>3<<11|c[1]>>2<<5|c[2]>>3].forEach((v,i)=>o.setUint16(b+i*2,v,true));return summed(out,start)} // only if there is an original to go back to
+  if(pic?.length===FULL){if(!isFull)withStartup(now,kept,full,null);const out=full.slice(),o=new DataView(out.buffer),b=findText(out,BAR.name),c=rgb(barColor());out.set(pic,at0);[BAR.x,bar.y,BAR.w,BAR.h,BAR.pitch,bar.blocks,c[0]>>3<<11|c[1]>>2<<5|c[2]>>3].forEach((v,i)=>o.setUint16(b+i*2,v,true));putSound(o,findText(out,SOUND.name),sound);return summed(out,start)} // only if there is an original to go back to
   let at=findLogo(now),from=now;
   if(at<0&&kept&&kept.length===now.length&&(at=findLogo(kept))>=0){from=kept;for(let i=4;i<now.length;i++)if((i<at||i>=at+BOOT.size)&&now[i]!==kept[i]){at=-1;break}}
   if(at<0)throw Error("The app can't find the logo in this Rockbox version, so nothing was changed.");
   const out=from.slice();if(pic)out.set(pic,at);
   return summed(out,start)}
+
+/* ---------- startup sound ---------- */
+// The custom Rockbox plays these notes when it's done starting. Each is a sine that starts at once and fades: when it starts in
+// ms, its pitch in Hz, how long it takes to fade in ms, and how loud it is, up to 1000 for all that sound at once. 16 notes at most.
+const SOUND={name:"Desktop95 snd 1\0",notes:16,peak:8192,frames:64};
+const SOUNDS={
+  chime:{label:"Chime",notes:[[0,329.6,420,190],[0,659.3,260,70],[130,493.9,420,190],[130,987.8,240,60],[260,740,460,180],[260,1480,220,45],[430,987.8,620,170],[430,1975.5,260,35],[430,246.9,700,150]]},
+  soft:{label:"Soft",notes:[[0,220,900,240],[90,329.6,850,200],[180,440,800,160],[270,554.4,750,130],[360,740,700,100],[360,1108.7,500,40]]},
+  blips:{label:"Blips",notes:[[0,784,60,420],[0,2352,30,90],[110,1046.5,60,420],[110,3139.5,30,90],[220,784,60,380],[330,1568,110,420],[330,4704,40,70]]}};
+// The same steps as startup_sound_more in the custom Rockbox, so what plays here is what plays there. Without the iPod's volume.
+function soundSamples(id,rate){
+  const F=SOUND.frames,blocks=rate/F|0,rise=Math.max(1,blocks*4/1000|0),notes=SOUNDS[id].notes.map(([at,hz,fade,level])=>({wait:at*blocks/1000|0,step:Math.round(hz*8)/8/rate*2*Math.PI,keep:1-1000/(fade*blocks),top:level/1000*SOUND.peak/32768,now:0,up:0,phase:0})),out=[];
+  for(let more=true;more;){more=false;const mix=new Float32Array(F);
+    for(const n of notes){if(n.wait>0){n.wait--;more=true;continue}
+      const from=n.now,to=n.up<rise?n.top/rise*++n.up:from<1/32768?0:from*n.keep;if(!from&&!to)continue;more=true;n.now=to;
+      for(let i=0;i<F;i++)mix[i]+=(from+(to-from)*i/F)*Math.sin(n.phase+n.step*i);n.phase+=n.step*F}
+    if(more)out.push(mix)}
+  const all=new Float32Array(out.length*F);out.forEach((b,i)=>all.set(b,i*F));return all}
+let speaker=null,playing=null;
+function playSound(id){
+  playing?.stop();playing=null;if(id==="none")return;
+  speaker??=new AudioContext();speaker.resume();const data=soundSamples(id,speaker.sampleRate),b=speaker.createBuffer(1,data.length,speaker.sampleRate);b.copyToChannel(data,0);
+  playing=speaker.createBufferSource();playing.buffer=b;playing.connect(speaker.destination);playing.start()}
+function putSound(o,at,id){const notes=id==="none"?[]:SOUNDS[id].notes;for(let i=0;i<8;i++)o.setUint16(at+i*2,i?0:notes.length,true);for(let i=0;i<SOUND.notes;i++)[0,1,2,3].forEach(k=>o.setUint16(at+16+i*8+k*2,Math.round((notes[i]?.[k]??0)*(k===1?8:1)),true))}
 
 /* ---------- checks ---------- */
 function nameProblem(s){
@@ -500,8 +524,11 @@ const BOOTS={sky:{label:"Sky"},window:{label:"Window"},prompt:{label:"Prompt"},o
 for(const[box,view,styles]of[["looks","look",LOOKS],["lists","list",T.lists],["players","play",T.players],["usbs","usb",USB],["locks","lock",LOCKS],["schemes","scheme",SCHEMES],["boots","boot",BOOTS]])$(box).append(...[...["boot","usb","lock","scheme","look"].includes(view)?[]:["classic"],...Object.keys(styles)].map(id=>{const b=document.createElement("button"),n=document.createElement("span");b.dataset.style=view;b.dataset.id=id;n.textContent=styles[id]?.label||"Classic";b.append(canvas(W,H),n);b.onclick=()=>{if(view==="scheme"){setScheme(id);return}if(view==="look"){setLook(id);return}S[view]=id;if(view==="boot")bootTools();showView(view)};return b}));
 function bootTools(){
   $("boot-tools").hidden=S.boot!=="own";$("boot-pos").value=S.bootPos;for(const k of["logo","win"])$("boot-"+k).checked=S.bootOn[S.boot][k];document.querySelectorAll("#boot-size button").forEach(b=>b.setAttribute("aria-pressed",!!b.dataset.full===S.bootFull));
+  $("boot-sound").hidden=!S.bootFull;document.querySelectorAll("#sounds button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.sound===S.bootSound));$("play-sound").disabled=S.bootSound==="none";
   $("boot-note").textContent=S.bootFull?"Uses a custom build of Rockbox 4.0, which the app puts on your iPod. The bar in the Starting iPod window really fills up, and the lock screen works on menus and lists too. Your iPod needs Rockbox 4.0 already.":"Keeps your own Rockbox and changes only its logo, a strip near the top of the screen."}
 document.querySelectorAll("#boot-size button").forEach(b=>b.onclick=()=>{S.bootFull=!!b.dataset.full;bootTools();showView("boot")});
+$("sounds").append(...["none",...Object.keys(SOUNDS)].map(id=>{const b=document.createElement("button");b.dataset.sound=id;b.textContent=SOUNDS[id]?.label||"Off";b.onclick=()=>{S.bootSound=id;bootTools();draw();playSound(id)};return b}));
+$("play-sound").onclick=()=>playSound(S.bootSound);
 for(const k of["logo","win"])$("boot-"+k).onchange=e=>{S.bootOn[S.boot][k]=e.target.checked;showView("boot")};
 const setBoot=c=>{S.bootPic=c;S.boot="own";S.bootPos=50;bootTools();showView("boot")};
 $("pick-boot").onclick=()=>pick(setBoot);$("link-boot").onclick=()=>pickLink(setBoot);
@@ -516,7 +543,7 @@ async function putStartup(own){
     if(!dev())throw Error("Find your iPod first, in the Save tab.");
     const go=own?"Put on iPod":"Use Rockbox logo";
     if(await ask(own?"Startup screen":"Rockbox logo",(own?"Put this startup screen on your iPod?":"Bring back the logo Rockbox came with?")+(own&&S.bootFull?"\n\nThis swaps Rockbox's program file for the custom build of Rockbox 4.0. The original stays on the iPod, and Use Rockbox logo brings it back.":"\n\nThis changes Rockbox's program file.")+" Don't unplug the iPod until it's done.",[["Cancel",""],[go,"y"]])==="y"){
-      say("Reading Rockbox…");const r=await Host.startup(dev()),out=withStartup(b64bytes(r.now),r.kept?b64bytes(r.kept):null,b64bytes(r.full),own?pixels565(bootCanvas(S.boot,true)):null,barOf(S.boot));
+      say("Reading Rockbox…");const r=await Host.startup(dev()),out=withStartup(b64bytes(r.now),r.kept?b64bytes(r.kept):null,b64bytes(r.full),own?pixels565(bootCanvas(S.boot,true)):null,barOf(S.boot),S.bootSound);
       say("Writing…");await Host.keepStartup(dev(),bytesB64(out));end=own?"Startup screen saved":"Rockbox logo is back";
       await ask("Done",`${own?"Your startup screen is":"The Rockbox logo is back"} on the iPod.\n\n${Host.eject}\n\nTo see it, turn the iPod off and on again.`,[["OK","ok"]])}
   }catch(e){bootFail(e.message||String(e))}
@@ -524,7 +551,7 @@ async function putStartup(own){
 $("boot-save").onclick=()=>putStartup(true);$("boot-undo").onclick=()=>putStartup(false);
 
 /* ---------- presets: the whole design, kept by the app ---------- */
-const KEPT=["look","zoom","dark","cx","cy","color","hl","mono","list","play","scheme","colors","own","text","bigList","bigNames","usb","lock","boot","bootOn","bootFull","bootPos","names"];
+const KEPT=["look","zoom","dark","cx","cy","color","hl","mono","list","play","scheme","colors","own","text","bigList","bigNames","usb","lock","boot","bootOn","bootFull","bootSound","bootPos","names"];
 let presets=[],clean="";const asKept=new WeakMap;
 const ids=new WeakMap;let nextId=0;const idOf=c=>{if(!c)return 0;if(!ids.has(c))ids.set(c,++nextId);return ids.get(c)};
 // Tells whether anything changed since the design was last kept or opened.
@@ -541,7 +568,7 @@ async function usePreset(d){ // the file could have been edited or come from ano
   const pic=s=>typeof s==="string"&&s.startsWith("data:image/")?toCanvas(s):null,num=(v,lo,hi,or)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):or,hex=(v,or)=>/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():or;
   if(!d||typeof d!=="object")throw Error("This preset is damaged.");note();
   const wall=await pic(d.wall),bootPic=await pic(d.bootPic),icons={};if(wall)asKept.set(wall,d.wall);if(bootPic)asKept.set(bootPic,d.bootPic);for(const[k]of ICONS){const c=await pic(d.icons?.[k]);icons[k]=c&&c.width===32&&c.height===32?c:S.stock[k]}
-  Object.assign(S,{look:Object.hasOwn(LOOKS,d.look)?d.look:"l95",wall,icons,bootPic,boot:Object.hasOwn(BOOTS,d.boot)&&(d.boot!=="own"||bootPic)?d.boot:"sky",bootOn:Object.fromEntries(Object.entries(bootUsual()).map(([k,o])=>[k,{logo:(d.bootOn?.[k]?.logo??o.logo)===true,win:(d.bootOn?.[k]?.win??o.win)===true}])),bootFull:d.bootFull===true,bootPos:num(d.bootPos,0,100,50),zoom:num(d.zoom,100,400,100),dark:num(d.dark,0,80,0),cx:num(d.cx,0,1,.5),cy:num(d.cy,0,1,.5),mono:num(d.mono,0,100,0),color:hex(d.color,"#008080"),hl:hex(d.hl,"#000080"),
+  Object.assign(S,{look:Object.hasOwn(LOOKS,d.look)?d.look:"l95",wall,icons,bootPic,boot:Object.hasOwn(BOOTS,d.boot)&&(d.boot!=="own"||bootPic)?d.boot:"sky",bootOn:Object.fromEntries(Object.entries(bootUsual()).map(([k,o])=>[k,{logo:(d.bootOn?.[k]?.logo??o.logo)===true,win:(d.bootOn?.[k]?.win??o.win)===true}])),bootFull:d.bootFull===true,bootSound:Object.hasOwn(SOUNDS,d.bootSound)?d.bootSound:"none",bootPos:num(d.bootPos,0,100,50),zoom:num(d.zoom,100,400,100),dark:num(d.dark,0,80,0),cx:num(d.cx,0,1,.5),cy:num(d.cy,0,1,.5),mono:num(d.mono,0,100,0),color:hex(d.color,"#008080"),hl:hex(d.hl,"#000080"),
     list:Object.hasOwn(T.lists,d.list)?d.list:"classic",play:Object.hasOwn(T.players,d.play)?d.play:"classic",usb:Object.hasOwn(USB,d.usb)?d.usb:"plug",lock:Object.hasOwn(LOCKS,d.lock)?d.lock:"none",...schemeOf(d),text:hex(d.text,"#ffffff"),bigList:d.bigList===true,bigNames:d.bigNames===true,names:T.names.map((n,i)=>typeof d.names?.[i]==="string"?d.names[i].slice(0,20):n)});
   sync();clean=mark()}
 /* ---------- icon packs ---------- */

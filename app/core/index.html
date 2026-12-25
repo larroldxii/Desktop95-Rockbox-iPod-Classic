@@ -36,6 +36,10 @@
       <label class="s" id="boot-tools" hidden>Position <input type="range" id="boot-pos" min="0" max="100" value="50"></label>
       <h3 id="boot-over">Show on the picture</h3>
       <div role="group" aria-labelledby="boot-over"><label class="r"><input type="checkbox" id="boot-logo">Desktop 95 logo</label><label class="r"><input type="checkbox" id="boot-win">“Starting iPod” window</label></div>
+      <div id="boot-sound"><h3 id="sound-title">Startup sound</h3>
+        <p class="hint">Plays when the iPod is done starting, at your iPod’s volume but never loud.</p>
+        <div class="seg wide" id="sounds" role="group" aria-labelledby="sound-title"></div>
+        <div class="row wide"><button class="b" id="play-sound">Play it here</button></div></div>
       <p id="boot-err" class="err" role="alert" hidden></p>
       <div class="row wide"><button class="b" id="boot-undo">Use Rockbox logo</button><button class="b go" id="boot-save">Put on iPod</button></div>
       <p class="hint">Use Rockbox logo puts the original Rockbox program back. Updating Rockbox does that too, and then you can put your picture on again.</p>

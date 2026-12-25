@@ -71,11 +71,13 @@ The apps can also replace the logo Rockbox shows while it starts, with one of th
 
 ![The logo and the Starting iPod window over a design and over a picture](screenshots/startup-options.png)
 
-**Full screen** needs Rockbox 4.0 on the iPod. The app swaps Rockbox's program file, `.rockbox/rockbox.ipod`, for a [custom build of Rockbox 4.0](app/rockbox/README.md) that comes with it. The bar in the "Starting iPod" window really fills up while Rockbox starts, and the lock screen works everywhere. The build differs from normal Rockbox 4.0 only in those things and the version name. **This custom build has been tested in simulators only, not yet on a real iPod.**
+**Full screen** needs Rockbox 4.0 on the iPod. The app swaps Rockbox's program file, `.rockbox/rockbox.ipod`, for a [custom build of Rockbox 4.0](app/rockbox/README.md) that comes with it. The bar in the "Starting iPod" window really fills up while Rockbox starts, and the lock screen works everywhere. It can also play a short startup sound. The build differs from normal Rockbox 4.0 only in those things and the version name. **This custom build has been tested in simulators only, not yet on a real iPod.**
 
 ![The progress bar filling up](screenshots/startup-bar.gif)
 
 ![Full-screen startup](screenshots/startup-full-screen.png)
+
+**The startup sound** is one of three short tunes made for Desktop95: Chime, Soft or Blips, or Off. You can hear them in the app. It plays when Rockbox is done starting and follows the iPod's volume, but stops getting louder at -20 dB, so a high volume setting doesn't make it loud. It needs the full-screen startup. If you put that on your iPod with version 2.6.0 or older, put it on again to get the sound.
 
 **Strip** keeps your own Rockbox and changes only the logo inside that file, and its checksum.
 
@@ -92,7 +94,7 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 | A theme saved with the app | Yes, both iPods | Yes, an iPod Classic (Command Prompt list style, own wallpaper) |
 | Newer screens: looks, lock screens, level meters that follow the volume | Yes, both iPods | Not confirmed yet |
 | 5th gen iPod (iPod Video) | Yes | Not confirmed yet |
-| Custom Rockbox: full-screen startup, progress bar, lock screen in menus | Yes, both iPods | **Not confirmed yet** |
+| Custom Rockbox: full-screen startup, progress bar, startup sound, lock screen in menus | Yes, both iPods | **Not confirmed yet** |
 | Startup strip | Yes, on program files built from source | Not confirmed yet |
 | Windows app | File handling and the editor, on Linux | Not confirmed yet, setup check included |
 | Android app | The editor, in a browser | Not confirmed yet, setup check included |
@@ -103,9 +105,9 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-2.6.0-Setup.exe) (2.6.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-2.6.0.exe) (2.6.0): just run it.
-- [Android app](downloads/Desktop95-2.6.0.apk) (2.6.0)
+- [Windows setup](downloads/Desktop95-2.7.0-Setup.exe) (2.7.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-2.7.0.exe) (2.7.0): just run it.
+- [Android app](downloads/Desktop95-2.7.0.apk) (2.7.0)
 - [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 
@@ -119,7 +121,7 @@ When the app starts it asks GitHub for the newest version number, and tells you 
 - `styles/lists/lists.py`, `styles/players/players.py`: the extra list and CD Player styles.
 - `styles/locks/locks.py`: the lock screens. `styles/startup/startup.py`: the startup pictures. `styles/packs/packs.py`: the icon packs.
 - `app/core/`: the editor (HTML and JavaScript), shared by both apps. `template.js` is generated.
-- `app/rockbox/`: the change to Rockbox 4.0 for full-screen startup pictures, the progress bar and the lock screen, and its build script. The two builds are in `app/core/startup/`.
+- `app/rockbox/`: the change to Rockbox 4.0 for full-screen startup pictures, the progress bar, the startup sound and the lock screen, and its build script. The two builds are in `app/core/startup/`.
 - `app/windows/`: the Windows app. `app/android/`: the Android app.
 
 ## Building

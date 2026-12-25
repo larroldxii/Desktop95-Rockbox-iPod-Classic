@@ -86,15 +86,19 @@ class Startup(private val store: Store, private val builds: (String) -> ByteArra
 
         /** What comes before the 16 bytes that say where the startup picture's progress bar goes. */
         private val BAR = "Desktop95 bar 1\u0000".toByteArray()
+        /** What comes before the 144 bytes with the notes of the startup sound. */
+        private val SOUND = "Desktop95 snd 1\u0000".toByteArray()
 
         private fun find(data: ByteArray, text: ByteArray): Int =
             (0..data.size - text.size).firstOrNull { at -> text.indices.all { data[at + it] == text[it] } } ?: -1
 
-        /** Whether [data] is the full-screen build, apart from its picture and the place of its progress bar. */
+        /** Whether [data] is the full-screen build, apart from its picture, the place of its progress bar and its sound. */
         private fun isFullBuild(full: ByteArray, data: ByteArray): Boolean {
             fun blank(program: ByteArray) = program.copyOf().also {
-                val at = find(it, BAR)
-                if (at >= 0) it.fill(0, at + BAR.size, at + BAR.size + 16)
+                for ((text, size) in listOf(BAR to 16, SOUND to 144)) {
+                    val at = find(it, text)
+                    if (at >= 0) it.fill(0, at + text.size, at + text.size + size)
+                }
             }
             return full.size == data.size && sameProgram(blank(full), blank(data), SCREEN)
         }

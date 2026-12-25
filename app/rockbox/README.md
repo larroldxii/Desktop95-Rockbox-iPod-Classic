@@ -1,15 +1,16 @@
-# Rockbox 4.0 for Desktop95: full-screen startup, progress bar, lock screen
+# Rockbox 4.0 for Desktop95: full-screen startup, progress bar, startup sound, lock screen
 
 `../core/startup/ip6g.ipod` (iPod Classic) and `ipvd.ipod` (5th gen iPod) are builds of Rockbox 4.0, changed in December 2026 for Desktop95:
 
 - `apps/main.c`: a logo as tall as the screen fills it, without the version text.
 - `apps/bitmaps/native`: a 320x240 picture in place of the 320x98 logo.
 - `apps/main.c`: a progress bar on that picture, drawn block by block while Rockbox starts. The app writes where it goes after the text `Desktop95 bar 1`. While the disk is scanned, the bar goes on slowly in place of the words Scanning disk.
+- `apps/main.c`: a short sound when the startup is done, played like Rockbox's own beeps. The app writes its notes after the text `Desktop95 snd 1`, and without notes there is no sound. It never goes over a quarter of full scale (-12 dB), follows the user's volume, and stops getting louder above -20 dB.
 - `apps/gui/statusbar-skinned.c`: when the hold switch moves, the whole screen is drawn again, lists included, so a theme can have a lock screen.
 - `apps/gui/skin_engine/skin_tokens.c`: the theme tag `%mr`, the hold switch of a remote control, answers for the main switch on players without a remote. Themes can tell from it that this build is running.
 - The version is called `4.0-Desktop95`.
 
-Nothing else is changed. `full-screen-startup.patch` holds the whole change. The app only swaps the picture, the numbers of the progress bar and the checksum.
+Nothing else is changed. `full-screen-startup.patch` holds the whole change. The app only swaps the picture, the numbers of the progress bar, the notes of the sound and the checksum.
 
 Rockbox is Copyright the Rockbox contributors and is free software under the GNU General Public License, version 2 or later (`COPYING`). It comes with no warranty. These builds are not made or supported by the Rockbox project.
 

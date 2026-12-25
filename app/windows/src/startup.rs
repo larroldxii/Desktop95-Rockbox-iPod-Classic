@@ -86,17 +86,21 @@ fn same_program(a: &[u8], b: &[u8], picture: usize) -> bool {
 const OURS: &[u8] = b"4.0-Desktop95";
 /// What comes before the 16 bytes that say where the startup picture's progress bar goes.
 const BAR: &[u8] = b"Desktop95 bar 1\0";
+/// What comes before the 144 bytes with the notes of the startup sound.
+const SOUND: &[u8] = b"Desktop95 snd 1\0";
 
 fn find(data: &[u8], text: &[u8]) -> Option<usize> {
     data.windows(text.len()).position(|part| part == text)
 }
 
-/// Whether `data` is the full-screen build, apart from its picture and the place of its progress bar.
+/// Whether `data` is the full-screen build, apart from its picture, the place of its progress bar and its sound.
 fn is_full_build(full: &[u8], data: &[u8]) -> bool {
     let blank = |program: &[u8]| {
         let mut program = program.to_vec();
-        if let Some(at) = find(&program, BAR).map(|at| at + BAR.len()) {
-            program[at..at + 16].fill(0);
+        for (text, size) in [(BAR, 16), (SOUND, 144)] {
+            if let Some(at) = find(&program, text).map(|at| at + text.len()) {
+                program[at..at + size].fill(0);
+            }
         }
         program
     };
@@ -198,6 +202,10 @@ mod tests {
             let bar = find(&full, BAR).unwrap() + BAR.len();
             write(&rb, &painted(&mine, bar, 16)).unwrap();
             assert!(write(&rb, &painted(&mine, bar, 17)).is_err());
+            // The same goes for the notes of the startup sound.
+            let notes = find(&full, SOUND).unwrap() + SOUND.len();
+            write(&rb, &painted(&mine, notes, 144)).unwrap();
+            assert!(write(&rb, &painted(&mine, notes, 145)).is_err());
             // An older build of the app's own is replaced, and never kept as the original.
             let mut older = painted(&full, 200_000, 50);
             older.truncate(full.len() - 400);

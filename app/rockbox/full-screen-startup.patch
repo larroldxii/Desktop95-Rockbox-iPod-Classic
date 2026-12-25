@@ -1061,10 +1061,20 @@ index 52fc17de..563fe983 100644
      }
  }
 diff --git a/apps/main.c b/apps/main.c
-index 454ff907..dff12296 100644
+index 454ff907..9d7f203d 100644
 --- a/apps/main.c
 +++ b/apps/main.c
-@@ -237,6 +237,36 @@ int main(void)
+@@ -18,6 +18,9 @@
+  * KIND, either express or implied.
+  *
+  ****************************************************************************/
++#include "pcm.h"
++#include "pcm_mixer.h"
++#include "fixedpoint.h"
+ #include "config.h"
+ #include "system.h"
+ 
+@@ -237,6 +240,167 @@ int main(void)
  }
  
  /* The disk isn't ready at boot, rblogo is stored in bin and erased after boot */
@@ -1098,10 +1108,141 @@ index 454ff907..dff12296 100644
 +    lcd_update();
 +}
 +
++/* Changed for Desktop95, December 2026: a short sound when the startup is done.
++ * The Desktop95 app finds this by its first 16 bytes and fills in the notes.
++ * No notes means no sound. Every note is a sine that starts at once and fades. */
++#define SOUND_NOTES  16
++#define SOUND_FRAMES 64   /* made at a time */
++#define SOUND_PEAK   8192 /* never more than a quarter of full scale, -12 dB */
++#define SOUND_LOUD   (-20) /* above this volume in dB, it doesn't get louder */
++
++static const volatile struct
++{
++    char magic[16];
++    unsigned short notes, reserved[7];
++    struct
++    {
++        unsigned short start;  /* ms */
++        unsigned short pitch;  /* 1/8 Hz */
++        unsigned short fade;   /* ms, to 37% */
++        unsigned short level;  /* 1000 is SOUND_PEAK */
++    } note[SOUND_NOTES];
++} startup_sound = { "Desktop95 snd 1", 0, { 0 }, { { 0, 0, 0, 0 } } };
++
++static struct
++{
++    int notes, rise;
++    struct
++    {
++        int wait, rise;        /* in blocks of SOUND_FRAMES */
++        uint32_t phase, step;
++        int32_t top, now, keep; /* loudness: at the start, now, and how much
++                                   of it is left after a block, in 1/65536 */
++    } note[SOUND_NOTES];
++    int16_t sine[257];
++    int16_t out[SOUND_FRAMES * 2] __attribute__((aligned(4)));
++} sound;
++
++static void startup_sound_more(const void **start, size_t *size)
++{
++    int32_t mix[SOUND_FRAMES];
++    bool more = false;
++    memset(mix, 0, sizeof (mix));
++
++    for (int n = 0; n < sound.notes; n++)
++    {
++        int32_t from = sound.note[n].now, to;
++        if (sound.note[n].wait > 0)
++        {
++            sound.note[n].wait--;
++            more = true;
++            continue;
++        }
++        if (sound.note[n].rise < sound.rise)
++            to = sound.note[n].top / sound.rise * ++sound.note[n].rise;
++        else if (from < 1 << 16) /* less than one step of 16 bits */
++            to = 0;
++        else
++            to = (int64_t)from * sound.note[n].keep >> 16;
++        if (from == 0 && to == 0)
++            continue;
++
++        more = true;
++        sound.note[n].now = to;
++        int32_t slope = (to - from) / SOUND_FRAMES;
++        uint32_t phase = sound.note[n].phase, step = sound.note[n].step;
++        for (int i = 0; i < SOUND_FRAMES; i++)
++        {
++            const int16_t *p = &sound.sine[phase >> 24];
++            int32_t wave = p[0] + ((p[1] - p[0]) * (int)(phase >> 16 & 255) >> 8);
++            mix[i] += (from >> 14) * wave >> 13; /* 1/16 of a 16 bit step */
++            from += slope;
++            phase += step;
++        }
++        sound.note[n].phase = phase;
++    }
++
++    if (!more)
++        return; /* the end */
++
++    for (int i = 0; i < SOUND_FRAMES; i++)
++    {
++        int32_t v = mix[i] >> 4;
++        v = MAX(-SOUND_PEAK, MIN(SOUND_PEAK, v));
++        sound.out[i * 2] = sound.out[i * 2 + 1] = v;
++    }
++    *start = sound.out;
++    *size = sizeof (sound.out);
++}
++
++static void startup_sound_play(void) INIT_ATTR;
++static void startup_sound_play(void)
++{
++    int notes = MIN(startup_sound.notes, SOUND_NOTES);
++    if (notes == 0)
++        return;
++
++    /* The audio thread unmutes the output at full volume first. Only after
++     * that is the user's own volume sure to stay. */
++    for (int i = 0; i < HZ && !pcm_is_initialized(); i++)
++        sleep(1);
++    if (!pcm_is_initialized())
++        return;
++    global_status.volume = MIN(global_status.volume, global_settings.volume_limit);
++    sound_settings_apply();
++
++    /* The user's volume counts, but only up to SOUND_LOUD */
++    int over = sound_val2phys(SOUND_VOLUME, global_status.volume);
++    for (int i = sound_numdecimals(SOUND_VOLUME); i > 0; i--)
++        over /= 10;
++    over -= SOUND_LOUD;
++    int32_t peak = SOUND_PEAK;
++    for (; over > 0; over--)
++        peak = peak * 57 >> 6; /* 1 dB */
++
++    int blocks = mixer_get_frequency() / SOUND_FRAMES; /* in a second */
++    for (int i = 0; i < 257; i++)
++        sound.sine[i] = fp_sincos((unsigned long)(i & 255) << 24, NULL) >> 16;
++    for (int n = 0; n < notes; n++)
++    {
++        int level = MIN(startup_sound.note[n].level, 1000);
++        int fade = MAX(startup_sound.note[n].fade, 20);
++        sound.note[n].wait = startup_sound.note[n].start * blocks / 1000;
++        sound.note[n].step = ((uint64_t)startup_sound.note[n].pitch << 29)
++                             / mixer_get_frequency();
++        sound.note[n].top = (peak * level / 1000) << 16;
++        sound.note[n].keep = 65536 - 65536 * 1000 / (fade * blocks);
++    }
++    sound.rise = MAX(1, blocks * 4 / 1000); /* 4 ms, so it doesn't click */
++    sound.notes = notes;
++    mixer_channel_set_amplitude(PCM_MIXER_CHAN_BEEP, MIX_AMP_UNITY);
++    mixer_channel_play_data(PCM_MIXER_CHAN_BEEP, startup_sound_more, NULL, 0);
++}
++
  int show_logo_boot( void ) INIT_ATTR;
  int show_logo_boot( void )
  {
-@@ -254,13 +284,21 @@ int show_logo_boot( void )
+@@ -254,13 +418,21 @@ int show_logo_boot( void )
          lcd_putsxy((LCD_WIDTH/2) - (ver_w/2), 0, version);
      lcd_bmp(&bm_rockboxlogo, (LCD_WIDTH - BMPWIDTH_rockboxlogo) / 2, 16);
  #else
@@ -1127,7 +1268,7 @@ index 454ff907..dff12296 100644
      lcd_update();
  #ifdef HAVE_REMOTE_LCD
      lcd_remote_clear_display();
-@@ -309,8 +347,19 @@ static int INIT_ATTR init_dircache(bool preinit)
+@@ -309,8 +481,19 @@ static int INIT_ATTR init_dircache(bool preinit)
          {
              if (result > 0)
              {
@@ -1148,7 +1289,7 @@ index 454ff907..dff12296 100644
                  dircache_wait();
                  backlight_on();
                  show_logo_boot();
-@@ -418,6 +467,7 @@ static void init(void)
+@@ -418,6 +601,7 @@ static void init(void)
  #endif
      lang_init(core_language_builtin, language_strings,
                LANG_LAST_INDEX_IN_ARRAY);
@@ -1156,7 +1297,7 @@ index 454ff907..dff12296 100644
  #ifdef DEBUG
      debug_init();
  #endif
-@@ -430,14 +480,17 @@ static void init(void)
+@@ -430,14 +614,17 @@ static void init(void)
      gui_sync_skin_init();
      sb_skin_init();
      viewportmanager_init();
@@ -1174,15 +1315,16 @@ index 454ff907..dff12296 100644
  #ifdef HAVE_DIRCACHE
      init_dircache(true);
      init_dircache(false);
-@@ -452,6 +505,7 @@ static void init(void)
+@@ -452,6 +639,8 @@ static void init(void)
  
      audio_init();
      talk_announce_voice_invalid(); /* notify user w/ voice prompt if voice file invalid */
 +    startup_progress(100);
++    startup_sound_play();
      settings_apply_skins();
  
  /* do USB last so prompt (if enabled) can work correctly if USB was inserted with device off,
-@@ -522,6 +576,7 @@ static void init(void)
+@@ -522,6 +711,7 @@ static void init(void)
      CHART("<show_logo");
      lang_init(core_language_builtin, language_strings,
                LANG_LAST_INDEX_IN_ARRAY);
@@ -1190,7 +1332,7 @@ index 454ff907..dff12296 100644
  
  #ifdef DEBUG
      debug_init();
-@@ -576,11 +631,13 @@ static void init(void)
+@@ -576,11 +766,13 @@ static void init(void)
      CHART("<gui_sync_wps_init");
      CHART(">viewportmanager_init");
      viewportmanager_init();
@@ -1204,7 +1346,7 @@ index 454ff907..dff12296 100644
      if(rc)
      {
          lcd_clear_display();
-@@ -677,6 +734,8 @@ static void init(void)
+@@ -677,6 +869,8 @@ static void init(void)
          }
      }
  
@@ -1213,7 +1355,7 @@ index 454ff907..dff12296 100644
      pcm_init();
      dsp_init();
  
-@@ -704,6 +763,7 @@ static void init(void)
+@@ -704,6 +898,7 @@ static void init(void)
  #endif
      CHART(">init_battery_tables");
      init_battery_tables();
@@ -1221,11 +1363,12 @@ index 454ff907..dff12296 100644
      CHART("<init_battery_tables");
  #ifdef HAVE_DIRCACHE
      CHART(">init_dircache(true)");
-@@ -775,6 +835,7 @@ static void init(void)
+@@ -775,6 +970,8 @@ static void init(void)
      CHART(">check_bootfile(false)");
  #endif
      CHART("<settings_apply_skins");
 +    startup_progress(100);
++    startup_sound_play();
      settings_apply_skins();
      CHART(">settings_apply_skins");
  }

@@ -26,7 +26,7 @@ button,select,input{font:inherit;color:inherit}
 [role=tab][aria-selected=true]{color:var(--accent);border-color:var(--accent)}
 .panel{flex:1;min-height:0;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:16px;overscroll-behavior:contain}
 .panel>*{flex:none}
-.hint{color:var(--dim)}h2+.hint{margin-top:-12px}
+.hint{color:var(--dim)}#boot-sound .hint{margin-bottom:10px}h2+.hint{margin-top:-12px}
 .b{min-height:42px;padding:0 18px;border:1px solid var(--line);border-radius:11px;background:var(--soft);font-weight:600;cursor:pointer}
 .b:hover:not(:disabled){border-color:var(--edge)}
 .b:active:not(:disabled){transform:scale(.98)}
