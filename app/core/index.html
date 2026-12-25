@@ -9,7 +9,7 @@
   <section class="look" aria-label="Preview">
     <div class="screen"><canvas id="cv" width="320" height="240" role="img" aria-label="Preview of the iPod screen"></canvas></div>
     <div class="seg" role="group" aria-label="Screen to preview">
-      <button data-view="desk" aria-pressed="true">Desktop</button><button data-view="list" aria-pressed="false">List</button><button data-view="play" aria-pressed="false">CD Player</button><button data-view="usb" aria-pressed="false">USB</button><button data-view="boot" aria-pressed="false">Startup</button>
+      <button data-view="desk" aria-pressed="true">Desktop</button><button data-view="list" aria-pressed="false">List</button><button data-view="play" aria-pressed="false">CD Player</button><button data-view="usb" aria-pressed="false">USB</button><button data-view="lock" aria-pressed="false">Lock</button><button data-view="boot" aria-pressed="false">Startup</button>
     </div>
     <div class="under"><button class="turn" id="undo" title="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5 4 9.5 8.5 14M4.5 9.5H14a5 5 0 0 1 0 10h-3.5"/></svg>Undo</button><p id="status" role="status">Ready</p><button class="turn" id="redo" title="Redo" disabled>Redo<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5 20 9.5 15.5 14M19.5 9.5H10a5 5 0 0 0 0 10h3.5"/></svg></button></div>
   </section>
@@ -52,7 +52,8 @@
       <div class="pair"><span id="l-names">Icon names</span><div class="seg" role="group" aria-labelledby="l-names" data-big="bigNames"><button data-on="">Normal</button><button data-on="1">Large</button></div></div>
       <p class="hint">Large icon names put four icons in a row instead of five.</p>
       <h2 class="next">CD Player style</h2><p class="hint">The screen you see while a song plays.</p><div id="players" class="styles" role="group" aria-label="CD Player style"></div>
-      <h2 class="next">USB picture</h2><p class="hint">What the iPod shows while it is connected to your PC.</p><div id="usbs" class="styles" role="group" aria-label="USB picture"></div></div>
+      <h2 class="next">USB picture</h2><p class="hint">What the iPod shows while it is connected to your PC.</p><div id="usbs" class="styles" role="group" aria-label="USB picture"></div>
+      <h2 class="next">Lock screen</h2><p class="hint">What shows when you flip the hold switch. It works on the CD Player screen with any Rockbox 4.0. For menus and lists it needs the full-screen startup option in the Wallpaper tab, because that puts the custom Rockbox on your iPod. Without it, their taskbar says iPod locked.</p><div id="locks" class="styles" role="group" aria-label="Lock screen"></div></div>
     <div class="panel" role="tabpanel" id="p-color" aria-labelledby="t-color" hidden>
       <h2>Color scheme</h2><p class="hint">The windows, title bars and taskbar.</p><div id="schemes" class="styles" role="group" aria-label="Color scheme"></div>
       <h3>Your own colors</h3><div class="seg wide" id="own-part" role="group" aria-label="Part to color"><button data-part="face" aria-pressed="true">Windows</button><button data-part="t1" aria-pressed="false">Title bars</button></div>

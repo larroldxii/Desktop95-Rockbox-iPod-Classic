@@ -984,11 +984,124 @@ vN-&IZTG6w3tb(nZF|n510h=)EgRBv5Fz)7$GGUg3%P{!a2hnz1Zv_57hdrBt
 literal 0
 HcmV?d00001
 
+diff --git a/apps/gui/skin_engine/skin_tokens.c b/apps/gui/skin_engine/skin_tokens.c
+index e44544a2..7088f8a0 100644
+--- a/apps/gui/skin_engine/skin_tokens.c
++++ b/apps/gui/skin_engine/skin_tokens.c
+@@ -1423,6 +1423,12 @@ const char *get_token_value(struct gui_wps *gwps,
+                 return "r";
+             else
+                 return NULL;
++#elif defined(HAS_BUTTON_HOLD)
++        /* Changed for Desktop95, December 2026: without a remote, %mr is the
++         * main hold switch. Themes can tell from it that lists are redrawn
++         * when the switch moves (see sb_skin_update). */
++        case SKIN_TOKEN_REMOTE_HOLD:
++            return button_hold() ? "h" : NULL;
+ #endif
+ 
+ #if (CONFIG_LED == LED_VIRTUAL) || defined(HAVE_REMOTE_LCD)
+diff --git a/apps/gui/statusbar-skinned.c b/apps/gui/statusbar-skinned.c
+index 52fc17de..563fe983 100644
+--- a/apps/gui/statusbar-skinned.c
++++ b/apps/gui/statusbar-skinned.c
+@@ -112,6 +112,9 @@ void sb_process(enum screen_type screen, struct wps_data *data, bool preprocess)
+ 
+ static OFFSETTYPE(char*) infovp_label[NB_SCREENS];
+ static OFFSETTYPE(char*) oldinfovp_label[NB_SCREENS];
++/* Changed for Desktop95, December 2026: when the hold switch moves, draw
++ * everything again, lists included, so a theme can have a lock screen. */
++static bool hold_moved = false;
+ void sb_set_info_vp(enum screen_type screen, OFFSETTYPE(char*) label)
+ {
+     infovp_label[screen] = label;
+@@ -129,8 +132,11 @@ struct viewport *sb_skin_get_info_vp(enum screen_type screen)
+     {
+         /* UI viewport changed, so force a redraw */
+         oldinfovp_label[screen] = infovp_label[screen];
+-        viewportmanager_theme_enable(screen, false, NULL);
+-        viewportmanager_theme_undo(screen, true);
++        if (!hold_moved) /* everything is being drawn already */
++        {
++            viewportmanager_theme_enable(screen, false, NULL);
++            viewportmanager_theme_undo(screen, true);
++        }
+     }
+     if (infovp_label[screen] == VP_DEFAULT_LABEL)
+         label = VP_DEFAULT_LABEL_STRING;
+@@ -170,7 +176,21 @@ void sb_skin_update(enum screen_type screen, bool force)
+     int i = screen;
+     if (!data->wps_loaded)
+         return;
+-    if (TIME_AFTER(current_tick, next_update[i]) || force || force_waiting)
++#ifdef HAS_BUTTON_HOLD
++    static bool was_held = false;
++    if (button_hold() != was_held
++#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
++        && lcd_active() /* nothing is drawn while the screen sleeps */
++#endif
++        )
++    {
++        was_held = !was_held;
++        hold_moved = true;
++        skin_request_full_update(CUSTOM_STATUSBAR);
++        send_event(GUI_EVENT_THEME_CHANGED, NULL); /* where lists go */
++    }
++#endif
++    if (hold_moved || TIME_AFTER(current_tick, next_update[i]) || force || force_waiting)
+     {
+         force_waiting = false;
+ #if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+@@ -183,6 +203,7 @@ void sb_skin_update(enum screen_type screen, bool force)
+                 skin_request_full_update(CUSTOM_STATUSBAR);
+             skin_update(CUSTOM_STATUSBAR, screen, SKIN_REFRESH_NON_STATIC);
+         }
++        hold_moved = false;
+         next_update[i] = current_tick + update_delay; /* don't update too often */
+     }
+ }
 diff --git a/apps/main.c b/apps/main.c
-index 454ff907..ff2690a4 100644
+index 454ff907..dff12296 100644
 --- a/apps/main.c
 +++ b/apps/main.c
-@@ -254,11 +254,18 @@ int show_logo_boot( void )
+@@ -237,6 +237,36 @@ int main(void)
+ }
+ 
+ /* The disk isn't ready at boot, rblogo is stored in bin and erased after boot */
++/* Changed for Desktop95, December 2026: a progress bar on the startup picture.
++ * The Desktop95 app finds this by its first 16 bytes and fills in the rest to
++ * match the picture. No blocks means no bar. Colour is a native pixel. */
++static const volatile struct
++{
++    char magic[16];
++    unsigned short x, y, width, height; /* the first block */
++    unsigned short pitch, blocks, colour, reserved;
++} startup_bar = { "Desktop95 bar 1", 0, 0, 0, 0, 0, 0, 0, 0 };
++
++static int startup_done; /* percent */
++
++static void startup_progress(int percent) INIT_ATTR;
++static void startup_progress(int percent)
++{
++    int blocks = startup_bar.blocks;
++    if (percent > startup_done)
++        startup_done = percent;
++    if (blocks == 0)
++        return;
++
++    unsigned int old = lcd_get_foreground();
++    lcd_set_foreground(startup_bar.colour);
++    for (int i = 0; i < blocks * startup_done / 100; i++)
++        lcd_fillrect(startup_bar.x + i * startup_bar.pitch, startup_bar.y,
++                     startup_bar.width, startup_bar.height);
++    lcd_set_foreground(old);
++    lcd_update();
++}
++
+ int show_logo_boot( void ) INIT_ATTR;
+ int show_logo_boot( void )
+ {
+@@ -254,13 +284,21 @@ int show_logo_boot( void )
          lcd_putsxy((LCD_WIDTH/2) - (ver_w/2), 0, version);
      lcd_bmp(&bm_rockboxlogo, (LCD_WIDTH - BMPWIDTH_rockboxlogo) / 2, 16);
  #else
@@ -1010,4 +1123,109 @@ index 454ff907..ff2690a4 100644
 +    }
  #endif
      lcd_setfont(FONT_UI);
++    startup_progress(0);
      lcd_update();
+ #ifdef HAVE_REMOTE_LCD
+     lcd_remote_clear_display();
+@@ -309,8 +347,19 @@ static int INIT_ATTR init_dircache(bool preinit)
+         {
+             if (result > 0)
+             {
++                /* With a bar, it goes on slowly while the disk is scanned */
++                struct dircache_info scan;
++                for (int i = 0; startup_bar.blocks; i++)
++                {
++                    dircache_get_info(&scan);
++                    if (scan.status != DIRCACHE_SCANNING)
++                        break;
++                    startup_progress(60 + 30 * i / (i + 40));
++                    sleep(HZ/8);
++                }
+                 /* Print "Scanning disk..." to the display. */
+-                splash(0, str(LANG_SCANNING_DISK));
++                if (!startup_bar.blocks)
++                    splash(0, str(LANG_SCANNING_DISK));
+                 dircache_wait();
+                 backlight_on();
+                 show_logo_boot();
+@@ -418,6 +467,7 @@ static void init(void)
+ #endif
+     lang_init(core_language_builtin, language_strings,
+               LANG_LAST_INDEX_IN_ARRAY);
++    startup_progress(10);
+ #ifdef DEBUG
+     debug_init();
+ #endif
+@@ -430,14 +480,17 @@ static void init(void)
+     gui_sync_skin_init();
+     sb_skin_init();
+     viewportmanager_init();
++    startup_progress(25);
+ 
+     storage_init();
++    startup_progress(50);
+     pcm_init();
+     dsp_init();
+     settings_reset();
+     settings_load();
+     settings_apply(true);
+     init_battery_tables();
++    startup_progress(60);
+ #ifdef HAVE_DIRCACHE
+     init_dircache(true);
+     init_dircache(false);
+@@ -452,6 +505,7 @@ static void init(void)
+ 
+     audio_init();
+     talk_announce_voice_invalid(); /* notify user w/ voice prompt if voice file invalid */
++    startup_progress(100);
+     settings_apply_skins();
+ 
+ /* do USB last so prompt (if enabled) can work correctly if USB was inserted with device off,
+@@ -522,6 +576,7 @@ static void init(void)
+     CHART("<show_logo");
+     lang_init(core_language_builtin, language_strings,
+               LANG_LAST_INDEX_IN_ARRAY);
++    startup_progress(10);
+ 
+ #ifdef DEBUG
+     debug_init();
+@@ -576,11 +631,13 @@ static void init(void)
+     CHART("<gui_sync_wps_init");
+     CHART(">viewportmanager_init");
+     viewportmanager_init();
++    startup_progress(25);
+     CHART("<viewportmanager_init");
+ 
+     CHART(">storage_init");
+     rc = storage_init();
+     CHART("<storage_init");
++    startup_progress(45);
+     if(rc)
+     {
+         lcd_clear_display();
+@@ -677,6 +734,8 @@ static void init(void)
+         }
+     }
+ 
++    startup_progress(55);
++
+     pcm_init();
+     dsp_init();
+ 
+@@ -704,6 +763,7 @@ static void init(void)
+ #endif
+     CHART(">init_battery_tables");
+     init_battery_tables();
++    startup_progress(60);
+     CHART("<init_battery_tables");
+ #ifdef HAVE_DIRCACHE
+     CHART(">init_dircache(true)");
+@@ -775,6 +835,7 @@ static void init(void)
+     CHART(">check_bootfile(false)");
+ #endif
+     CHART("<settings_apply_skins");
++    startup_progress(100);
+     settings_apply_skins();
+     CHART(">settings_apply_skins");
+ }

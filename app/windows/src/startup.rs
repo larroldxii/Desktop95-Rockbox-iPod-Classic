@@ -73,6 +73,27 @@ fn same_program(a: &[u8], b: &[u8], picture: usize) -> bool {
     }
 }
 
+/// The version text of the app's own builds, older ones included.
+const OURS: &[u8] = b"4.0-Desktop95";
+/// What comes before the 16 bytes that say where the startup picture's progress bar goes.
+const BAR: &[u8] = b"Desktop95 bar 1\0";
+
+fn find(data: &[u8], text: &[u8]) -> Option<usize> {
+    data.windows(text.len()).position(|part| part == text)
+}
+
+/// Whether `data` is the full-screen build, apart from its picture and the place of its progress bar.
+fn is_full_build(full: &[u8], data: &[u8]) -> bool {
+    let blank = |program: &[u8]| {
+        let mut program = program.to_vec();
+        if let Some(at) = find(&program, BAR).map(|at| at + BAR.len()) {
+            program[at..at + 16].fill(0);
+        }
+        program
+    };
+    full.len() == data.len() && same_program(&blank(full), &blank(data), SCREEN)
+}
+
 /// Whether the Rockbox on the iPod is the version that the full-screen builds fit.
 fn right_version(rb: &Path) -> bool {
     let info = fs::read_to_string(rb.join("rockbox-info.txt")).unwrap_or_default();
@@ -86,7 +107,7 @@ pub fn write(rb: &Path, data: &[u8]) -> Result<(), Error> {
     let original = rb.join(ORIGINAL);
     let kept = fs::read(&original).ok().filter(|kept| sound(kept));
     let full = full_build(&now);
-    let (was_full, to_full) = (same_program(full, &now, SCREEN), same_program(full, data, SCREEN));
+    let (was_full, to_full) = (find(&now, OURS).is_some(), is_full_build(full, data));
     let known = if to_full {
         true
     } else if was_full {
@@ -163,6 +184,18 @@ mod tests {
                 assert_eq!(&fs::read(rb.join(PROGRAM)).unwrap(), next);
                 assert_eq!(fs::read(rb.join(ORIGINAL)).unwrap(), official);
             }
+
+            // The place of the progress bar may change too, but nothing else outside the picture.
+            let bar = find(&full, BAR).unwrap() + BAR.len();
+            write(&rb, &painted(&mine, bar, 16)).unwrap();
+            assert!(write(&rb, &painted(&mine, bar, 17)).is_err());
+            // An older build of the app's own is replaced, and never kept as the original.
+            let mut older = painted(&full, 200_000, 50);
+            older.truncate(full.len() - 400);
+            let older = painted(&older, 200_000, 50);
+            fs::write(rb.join(PROGRAM), &older).unwrap();
+            write(&rb, &mine).unwrap();
+            assert_eq!(fs::read(rb.join(ORIGINAL)).unwrap(), official);
 
             // Without the original there is nothing safe to go back to.
             write(&rb, &mine).unwrap();

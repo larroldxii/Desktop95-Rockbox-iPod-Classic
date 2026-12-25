@@ -6,6 +6,8 @@ lists.json
 lists-roles.json
 players.json
 players-roles.json
+locks.json
+locks-roles.json
 *.jks
 *.keystore
 *.apk

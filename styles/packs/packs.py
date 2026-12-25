@@ -31,24 +31,11 @@ def shape(im,size,hard=False):
     """The symbol at a size, in the middle of the icon."""
     a=im.crop((4*Z,4*Z,28*Z,28*Z)).resize((size,size),Image.LANCZOS); o=Image.new("L",(32,32)); o.paste(a,((32-size)//2,)*2)
     return o.point(lambda v:255 if v>115 else 0) if hard else o
-def tile(top,bottom,edge,r=6):
-    big=Image.new("L",(32*Z,32*Z)); ImageDraw.Draw(big).rounded_rectangle((1*Z,1*Z,31*Z-1,31*Z-1),r*Z,fill=255); m=big.resize((32,32),Image.BOX).point(lambda v:255 if v>127 else 0)
-    c=Image.new("RGB",(32,32)); [c.paste(tuple(round(a+(b-a)*y/31) for a,b in zip(top,bottom)),(0,y,32,y+1)) for y in range(32)]
-    inner=m
-    for dx,dy in((1,0),(-1,0),(0,1),(0,-1)): inner=ImageChops.darker(inner,ImageChops.offset(m,dx,dy))
-    o=Image.new("RGBA",(32,32)); o.paste(edge,mask=m); o.paste(c,mask=inner); return o
-HUES=dict(files=(240,170,40),database=(60,130,210),playing=(225,70,90),settings=(110,120,135),recording=(215,60,50),playlists=(140,90,205),plugins=(45,160,95),system=(70,90,120),shortcuts=(30,160,180),radio=(230,120,40),item=(130,140,150))
-def tiles(k,sym):
-    c=HUES[k]; o=tile(tuple(min(255,v+28) for v in c),tuple(int(v*.82) for v in c),tuple(int(v*.55) for v in c)); o.paste((255,255,255),mask=shape(sym,21)); return o
-def dark(k,sym):
-    o=tile((58,62,70),(28,30,36),(12,12,14)); o.paste((225,232,240),mask=shape(sym,21)); return o
 def symbols(k,sym):
     m=shape(sym,27,True); o=Image.new("RGBA",(32,32))
     for dx in(-1,0,1):
         for dy in(-1,0,1): o.paste((0,0,0),mask=ImageChops.offset(m,dx,dy))
     o.paste((255,255,255),mask=m); return o
-def green(k,sym):
-    o=tile((6,20,8),(6,20,8),(40,170,70),2); o.paste((70,240,110),mask=shape(sym,23,True)); return o
 def paper(k,sym):    # the theme's own icons in black and white, like the first computers with a mouse
     im=Image.open(os.path.join(STOCK,f"icon-{k}.bmp")).convert("RGB"); o=Image.new("RGBA",(32,32)); a,b=im.load(),o.load()
     see=lambda x,y:0<=x<32 and 0<=y<32 and not(a[x,y][0]>250 and a[x,y][1]<9 and a[x,y][2]>250)
@@ -58,7 +45,7 @@ def paper(k,sym):    # the theme's own icons in black and white, like the first 
             r,g,bl=a[x,y]; v=.299*r+.587*g+.114*bl; rim=not all(see(x+i,y+j) for i,j in((1,0),(-1,0),(0,1),(0,-1)))
             b[x,y]=((0,0,0) if rim or v<70 or v<150 and (x+y)%2 else (255,255,255))+(255,)
     return o
-PACKS=dict(tiles=tiles,dark=dark,symbols=symbols,paper=paper,green=green)
+PACKS=dict(symbols=symbols,paper=paper)
 if __name__=="__main__":
     for n,f in PACKS.items():
         os.makedirs(os.path.join(OUT,n),exist_ok=True)

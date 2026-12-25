@@ -64,7 +64,8 @@ def dialog(d,y,small=False):
     d.text((42,y+5),"Starting iPod",font=FB,fill=WH)
     if not small: cd(d,46,y+29,13); d.text((84,y+28),"Please wait while your music",font=F,fill=BK); d.text((84,y+43),"gets ready.",font=F,fill=BK)
     y+=h-19; sunken(d,45,y,274,y+13)
-    for x in range(48,200,9): d.rectangle((x,y+3,x+6,y+10),fill=NAVY)
+    if y<100:                                             # on the full screen, the custom Rockbox fills the bar itself
+        for x in range(48,200,9): d.rectangle((x,y+3,x+6,y+10),fill=NAVY)
 def wide(d,y,rim): player(d,52,y,2); words(d,112,y+8,NAME,BIG,rim); forpod(d,114,y+39,rim)
 def tall(d,rim): player(d,130,28,3); words(d,86,130,NAME,BIG,rim); forpod(d,(W-int(FB.getlength("for iPod")))//2,163,rim)
 def tiny(d,rim): player(d,88,6,1); words(d,118,9,NAME,MID,rim)

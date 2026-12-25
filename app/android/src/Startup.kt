@@ -25,8 +25,8 @@ class Startup(private val store: Store, private val builds: (String) -> ByteArra
         val now = now()
         val kept = kept()?.takeIf { sound(it) }
         val full = full(now)
-        val wasFull = sameProgram(full, now, SCREEN)
-        val toFull = sameProgram(full, data, SCREEN)
+        val wasFull = find(now, OURS) >= 0
+        val toFull = isFullBuild(full, data)
         val known = when {
             toFull -> true
             wasFull -> kept != null && sameProgram(kept, data, STRIP)
@@ -72,6 +72,24 @@ class Startup(private val store: Store, private val builds: (String) -> ByteArra
             }
             for (i in HEADER until data.size) sum += data[i].toInt() and 255
             return (0..3).all { data[it] == (sum ushr (24 - 8 * it)).toByte() }
+        }
+
+        /** The version text of the app's own builds, older ones included. */
+        private val OURS = "4.0-Desktop95".toByteArray()
+
+        /** What comes before the 16 bytes that say where the startup picture's progress bar goes. */
+        private val BAR = "Desktop95 bar 1\u0000".toByteArray()
+
+        private fun find(data: ByteArray, text: ByteArray): Int =
+            (0..data.size - text.size).firstOrNull { at -> text.indices.all { data[at + it] == text[it] } } ?: -1
+
+        /** Whether [data] is the full-screen build, apart from its picture and the place of its progress bar. */
+        private fun isFullBuild(full: ByteArray, data: ByteArray): Boolean {
+            fun blank(program: ByteArray) = program.copyOf().also {
+                val at = find(it, BAR)
+                if (at >= 0) it.fill(0, at + BAR.size, at + BAR.size + 16)
+            }
+            return full.size == data.size && sameProgram(blank(full), blank(data), SCREEN)
         }
 
         /** Whether two program files are the same apart from one picture. */

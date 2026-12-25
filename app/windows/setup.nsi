@@ -1,4 +1,4 @@
-; Setup file for the Windows app. usage: makensis -DAPP=<the built .exe> -DOUT=<setup.exe> -DVERSION=2.2.0 setup.nsi   (full paths)
+; Setup file for the Windows app. usage: makensis -DAPP=<the built .exe> -DOUT=<setup.exe> -DVERSION=2.3.0 setup.nsi   (full paths)
 ; Installs for the current user only, so Windows doesn't ask for an administrator.
 Unicode true
 Target amd64-unicode

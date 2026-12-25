@@ -1,7 +1,7 @@
 """Turns the Desktop95 theme build into the template the app edits. The theme, lists and players must have been built with D95_ROLES=1,
-which gives every part a color scheme can change a stand-in color. usage: gen.py <theme out-roles/.rockbox> <rockbox source> <lists folder> <players folder> <startup folder> <packs folder>"""
+which gives every part a color scheme can change a stand-in color. usage: gen.py <theme out-roles/.rockbox> <rockbox source> <lists folder> <players folder> <startup folder> <packs folder> <locks folder>"""
 import sys,os,re,json,base64,subprocess,tempfile
-rb,src,lists,players,startup,packs=sys.argv[1:7]; NAME="Desktop95"
+rb,src,lists,players,startup,packs,locks=sys.argv[1:8]; NAME="Desktop95"
 rd=lambda p:open(os.path.join(rb,p),encoding="utf-8").read()
 names=["Files","Database","Resume","Playing","Settings","Recording","Playlists","Plugins","System","Shortcuts","FM Radio"]
 PARTS="FACE LIGHT HI SHADE EDGE INK PAPER DIM T1 ACC TIME OFF".split()   # in the order of PARTS in theme/build.py
@@ -56,6 +56,12 @@ for k,m in play.items():
     m["img"]={f[:-4]:base64.b64encode(open(os.path.join(d,f),"rb").read()).decode() for f in sorted(os.listdir(d)) if f[:-4] not in img and f!="usb.bmp" and f[:-4]!=own}
     for f in m["fonts"]:
         fonts.setdefault(f,bdf(f,126)); files[f]=base64.b64encode(open(os.path.join(players,"out-roles/fonts",f+".fnt"),"rb").read()).decode()
+# lock screens: pictures and viewports that go into both the .sbs and the .wps
+lock=json.loads(parts(open(os.path.join(locks,"locks-roles.json")).read()))
+for k,m in lock.items():
+    d=os.path.join(locks,"out-roles/wps",k); m["skin"]=token(m["skin"]); m["img"]={f[:-4]:base64.b64encode(open(os.path.join(d,f),"rb").read()).decode() for f in sorted(os.listdir(d))}
+    for f in m["fonts"]:
+        fonts.setdefault(f,bdf(f,126)); files[f]=base64.b64encode(open(os.path.join(locks,"out-roles/fonts",f+".fnt"),"rb").read()).decode()
 # example album covers, cut from simulator screenshots, for the preview
 def cut(png,geo): return base64.b64encode(subprocess.run(["convert",os.path.join(os.path.dirname(os.path.abspath(__file__)),png),"-crop",geo,"+repage","png:-"],capture_output=True,check=True).stdout).decode()
 pv={"art":cut("pv-art.png","78x78+0+0"),"cover":cut("pv-cover.png","136x136+19+23")}
@@ -65,7 +71,7 @@ frames={"bar":frame(sbs,"bar"),"window":frame(wps,"window"),"playerbar":frame(wp
 boot={k:base64.b64encode(open(os.path.join(startup,"out",k+".png"),"rb").read()).decode() for k in sorted(f[:-4] for f in os.listdir(os.path.join(startup,"out")))}
 # where the picture is in the full-screen Rockbox builds (rockbox/build.sh)
 full=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/startup/offsets.json")))
-sets={n:{k[:-4]:base64.b64encode(open(os.path.join(packs,"out",n,k),"rb").read()).decode() for k in sorted(os.listdir(os.path.join(packs,"out",n)))} for n in("tiles","dark","symbols","paper","green")}
-json.dump({"pv":pv,"packs":sets,"parts":PARTS,"frames":frames,"boot":boot,"full":full,"sbs":sbs,"wps":wps,"cfg":cfg,"img":img,"usb":usb,"extra":extra,"fonts":fonts,"fontFiles":files,"lists":styles,"players":play,"names":names},open("/tmp/t.json","w"))
+sets={n:{k[:-4]:base64.b64encode(open(os.path.join(packs,"out",n,k),"rb").read()).decode() for k in sorted(os.listdir(os.path.join(packs,"out",n)))} for n in("symbols","paper")}
+json.dump({"pv":pv,"packs":sets,"parts":PARTS,"frames":frames,"boot":boot,"full":full,"sbs":sbs,"wps":wps,"cfg":cfg,"img":img,"usb":usb,"extra":extra,"fonts":fonts,"fontFiles":files,"lists":styles,"players":play,"locks":lock,"names":names},open("/tmp/t.json","w"))
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/template.js"),"w").write("window.TEMPLATE="+open("/tmp/t.json").read()+";\n")
 print(len(img),list(styles),list(play),{k:len(v) for k,v in files.items()})
