@@ -4,7 +4,9 @@ A Windows 95 look for the iPod Classic and the 5th gen iPod (iPod Video) running
 
 ![The Desktop95 app](screenshots/app.png)
 
-In the apps you can change the wallpaper, icons, icon names, highlight color and a monochrome filter, and pick from six list styles, six CD Player screens and four pictures for the USB screen. Pictures come from a file or an image link. Presets keep whole designs in the app. Save the result as a new theme or overwrite one, so the iPod can hold many variations.
+In the apps you can change the wallpaper, icons, icon names, highlight color and a monochrome filter, and pick from eight color schemes (or make your own), six list styles, six CD Player screens and four pictures for the USB screen. Pictures come from a file or an image link. Presets keep whole designs in the app. Save the result as a new theme or overwrite one, so the iPod can hold many variations. The Save tab shows the Desktop95 themes on the iPod with a preview, and can open, rename, copy or delete them. Themes from elsewhere are left alone, and a backup is kept before anything is deleted or overwritten.
+
+![Color schemes](screenshots/color-schemes.png)
 
 ![List styles](screenshots/list-styles.png)
 ![CD Player styles](screenshots/cd-player-styles.png)
@@ -33,9 +35,9 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-1.9.0-Setup.exe) (1.9.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-1.9.0.exe) (1.9.0): just run it.
-- [Android app](downloads/Desktop95-1.9.0.apk) (1.9.0)
+- [Windows setup](downloads/Desktop95-2.0.0-Setup.exe) (2.0.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-2.0.0.exe) (2.0.0): just run it.
+- [Android app](downloads/Desktop95-2.0.0.apk) (2.0.0)
 - [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 
@@ -59,11 +61,13 @@ Tested in the Rockbox 4.0 simulators of both iPods (targets `ipod6g` and `ipodvi
 You need Python 3 with Pillow, ImageMagick, and a Rockbox source checkout with its font tool built (`tools/convbdf`).
 
 ```sh
+python3 theme/build.py ROCKBOX        # the theme on its own, theme/Desktop95-theme.zip
+export D95_ROLES=1                    # for the app: a stand-in color for each part that color schemes change
 python3 theme/build.py ROCKBOX
 python3 styles/lists/lists.py ROCKBOX
 python3 styles/players/players.py ROCKBOX
 python3 styles/startup/startup.py ROCKBOX
-python3 app/gen.py theme/out/.rockbox ROCKBOX styles/lists styles/players styles/startup
+python3 app/gen.py theme/out-roles/.rockbox ROCKBOX styles/lists styles/players styles/startup
 sh app/windows/build.sh /full/path/out.exe /full/path/setup.exe
 KOTLIN_HOME=... KEYSTORE_PASSWORD=... sh app/android/build.sh /full/path/key.jks /full/path/out.apk
 ```

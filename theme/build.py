@@ -3,12 +3,22 @@ usage: build.py <rockbox source folder>   (uses its fonts/ and tools/convbdf)"""
 import os, shutil, subprocess, sys, zipfile
 from PIL import Image, ImageDraw, ImageFont, BdfFontFile
 HERE=os.path.dirname(os.path.abspath(__file__)); SRC=sys.argv[1]
-NAME="Desktop95"; OUT=os.path.join(HERE,"out"); RB=os.path.join(OUT,".rockbox"); W=os.path.join(RB,"wps",NAME)
+NAME="Desktop95"; OUT=os.path.join(HERE,"out-roles" if os.environ.get("D95_ROLES") else "out"); RB=os.path.join(OUT,".rockbox"); W=os.path.join(RB,"wps",NAME)
 shutil.rmtree(OUT,ignore_errors=True)
 for d in (W,os.path.join(RB,"themes"),os.path.join(RB,"fonts")): os.makedirs(d)
 TEAL=(0,128,128); G=(192,192,192); WH=(255,255,255); DK=(128,128,128); BK=(0,0,0); NAVY=(0,0,128); LG=(223,223,223)
 YE=(255,255,0); OL=(128,128,0); RED=(255,0,0); GR=(0,160,0); BL=(0,0,255); KEY=(255,0,255)
 hx=lambda c:"%02X%02X%02X"%c
+# The parts a color scheme can change. With D95_ROLES set, pictures and skins get a stand-in color for each part instead of the
+# real one; the editor swaps those for the user's scheme. 201 to 203 as red can't come out of LUT below, so they are never art.
+ROLES=bool(os.environ.get("D95_ROLES"))
+PARTS=dict(FACE=(192,192,192),LIGHT=(223,223,223),HI=(255,255,255),SHADE=(128,128,128),EDGE=(0,0,0),INK=(0,0,0),PAPER=(255,255,255),DIM=(64,64,64),T1=(0,0,128),ACC=(0,0,192),TIME=(0,0,128),OFF=(128,128,128))
+if ROLES: PARTS={k:(202,i+1,0) for i,k in enumerate(PARTS)}
+FACE,LIGHT,HI,SHADE,EDGE,INK,PAPER,DIM,T1,ACC,TIME,OFF=PARTS.values()
+def bar(t): # the title bar, from left (0) to right (1)
+    q=round(t*65535); return (201,q>>8,q&255) if ROLES else (int(16*t),int(132*t),int(128+80*t))
+def banner(t): # the strip beside the start menu, from top (0) to bottom (1)
+    q=round(t*65535); return (203,q>>8,q&255) if ROLES else (0,0,int(200-88*t))
 # Rockbox dithers bitmaps down to 16-bit colour. These values land exactly on one 16-bit level, so flat
 # areas stay flat and match the colours Rockbox paints behind text.
 def exact(bits):
@@ -16,7 +26,11 @@ def exact(bits):
     lut=[next(v for v in range(256) if ((m*v+(v>>sh))>>8)==n and ((m*v+(v>>sh)+127)>>8)==n) if n<m else 255 for n in range(m+1)]
     return [lut[v>>sh] for v in range(256)]
 LUT=exact(5)+exact(6)+exact(5)
-def save(im,n): im.convert("RGB").point(LUT).save(os.path.join(W,n),"BMP")
+def level(im):
+    im=im.convert("RGB"); out=im.point(LUT)
+    if ROLES: out.paste(im,mask=im.getchannel("R").point(lambda v:255 if v in(201,202,203) else 0))
+    return out
+def save(im,n): level(im).save(os.path.join(W,n),"BMP")
 
 # fonts: Adobe Helvetica bitmaps that ship with Rockbox, packed here so the theme needs nothing else
 def font(n):
@@ -27,15 +41,15 @@ F=font("15-Adobe-Helvetica"); FS=font("12-Adobe-Helvetica"); FB=font("16-Adobe-H
 tw=lambda f,t:round(f.getlength(t))
 
 # ---- 95 style edges
-def raised(d,x0,y0,x1,y1,fill=G):
+def raised(d,x0,y0,x1,y1,fill=FACE):
     d.rectangle((x0,y0,x1,y1),fill=fill)
-    d.line((x0,y1,x0,y0,x1,y0),fill=WH); d.line((x0,y1,x1,y1,x1,y0),fill=BK)
-    d.line((x0+1,y1-1,x1-1,y1-1,x1-1,y0+1),fill=DK)
-def sunken(d,x0,y0,x1,y1,fill=WH):
+    d.line((x0,y1,x0,y0,x1,y0),fill=HI); d.line((x0,y1,x1,y1,x1,y0),fill=EDGE)
+    d.line((x0+1,y1-1,x1-1,y1-1,x1-1,y0+1),fill=SHADE)
+def sunken(d,x0,y0,x1,y1,fill=PAPER):
     d.rectangle((x0,y0,x1,y1),fill=fill)
-    d.line((x0,y1,x0,y0,x1,y0),fill=DK); d.line((x0+1,y1-1,x0+1,y0+1,x1-1,y0+1),fill=BK)
-    d.line((x0+1,y1,x1,y1,x1,y0+1),fill=WH); d.line((x0+2,y1-1,x1-1,y1-1,x1-1,y0+2),fill=LG)
-def thin(d,x0,y0,x1,y1): d.rectangle((x0,y0,x1,y1),fill=G); d.line((x0,y1,x0,y0,x1,y0),fill=DK); d.line((x0+1,y1,x1,y1,x1,y0+1),fill=WH)
+    d.line((x0,y1,x0,y0,x1,y0),fill=SHADE); d.line((x0+1,y1-1,x0+1,y0+1,x1-1,y0+1),fill=EDGE)
+    d.line((x0+1,y1,x1,y1,x1,y0+1),fill=HI); d.line((x0+2,y1-1,x1-1,y1-1,x1-1,y0+2),fill=LIGHT)
+def thin(d,x0,y0,x1,y1): d.rectangle((x0,y0,x1,y1),fill=FACE); d.line((x0,y1,x0,y0,x1,y0),fill=SHADE); d.line((x0+1,y1,x1,y1,x1,y0+1),fill=HI)
 
 # ---- icons, 32x32, drawn for this theme
 def cd(d,x,y,r):
@@ -123,110 +137,110 @@ def cut(im,name,ox,oy,holes):
 TRAY=[(208,221,34,15),(242,221,26,15),(271,221,43,15)]
 # ---- taskbar
 def taskbar(d,y=216):
-    d.rectangle((0,y,319,239),fill=G); d.line((0,y+1,319,y+1),fill=WH); thin(d,268,y+4,316,y+20)
+    d.rectangle((0,y,319,239),fill=FACE); d.line((0,y+1,319,y+1),fill=HI); thin(d,268,y+4,316,y+20)
 tb=Image.new("RGB",(320,24)); taskbar(ImageDraw.Draw(tb),0); 
 BARL,BARD=cut(tb,"bar",0,216,[(8,221,196,15)]+TRAY)
 fr=[]
 for i in range(12):
-    f=Image.new("RGB",(20,11),G); d=ImageDraw.Draw(f); d.rectangle((0,1,16,9),fill=(64,64,64),outline=BK); d.rectangle((17,3,18,7),fill=BK)
+    f=Image.new("RGB",(20,11),FACE); d=ImageDraw.Draw(f); d.rectangle((0,1,16,9),fill=(64,64,64),outline=INK); d.rectangle((17,3,18,7),fill=INK)
     n=14 if i==11 else round(14*i/10); c=RED if i<=2 else ((255,200,0) if i==11 else (0,192,0)); hi=tuple(min(255,v+110) for v in c)
     if n: d.rectangle((2,3,1+n,7),fill=c); d.line((2,3,1+n,3),fill=hi)
     if i==11: d.line((10,1,6,5,10,5,6,9),fill=BK)
     fr.append(f)
-b=Image.new("RGB",(20,132)); [b.paste(f,(0,11*i)) for i,f in enumerate(fr)]; b=Image.new("RGB",(26,180),G); [b.paste(f,(3,15*i+2)) for i,f in enumerate(fr)]; save(b,"battery-bar.bmp")
+b=Image.new("RGB",(20,132)); [b.paste(f,(0,11*i)) for i,f in enumerate(fr)]; b=Image.new("RGB",(26,180),FACE); [b.paste(f,(3,15*i+2)) for i,f in enumerate(fr)]; save(b,"battery-bar.bmp")
 
 # ---- CD Player window over the desktop
 bg=Image.new("RGB",(320,240),KEY); d=ImageDraw.Draw(bg); taskbar(d)
-raised(d,47,23,273,197); d.rectangle((48,24,271,195),outline=LG); d.line((48,195,271,195,271,24),fill=DK)
-for x in range(50,271): d.line((x,26,x,43),fill=(round(16*(x-50)/220),round(132*(x-50)/220),round(128+80*(x-50)/220)))
+raised(d,47,23,273,197); d.rectangle((48,24,271,195),outline=LIGHT); d.line((48,195,271,195,271,24),fill=SHADE)
+for x in range(50,271): d.line((x,26,x,43),fill=bar((x-50)/220) if ROLES else (round(16*(x-50)/220),round(132*(x-50)/220),round(128+80*(x-50)/220)))
 cd(d,52,27,7); d.text((70,27),"CD Player",font=FB,fill=WH)
 for i,x in enumerate((224,240,255)):
     raised(d,x,28,x+14,41)
-    if i==0: d.rectangle((x+3,37,x+8,38),fill=BK)
-    if i==1: d.rectangle((x+3,31,x+10,37),outline=BK); d.line((x+3,32,x+10,32),fill=BK)
+    if i==0: d.rectangle((x+3,37,x+8,38),fill=INK)
+    if i==1: d.rectangle((x+3,31,x+10,37),outline=INK); d.line((x+3,32,x+10,32),fill=INK)
     if i==2:
-        for o in(0,1): d.line((x+3+o,31,x+9+o,37),fill=BK); d.line((x+9+o,31,x+3+o,37),fill=BK)
+        for o in(0,1): d.line((x+3+o,31,x+9+o,37),fill=INK); d.line((x+9+o,31,x+3+o,37),fill=INK)
 x=57
 for t in("Disc","View","Options","Help"):
-    d.text((x,47),t,font=F,fill=BK); d.line((x,60,x+tw(F,t[0])-1,60),fill=BK); x+=tw(F,t)+13
+    d.text((x,47),t,font=F,fill=INK); d.line((x,60,x+tw(F,t[0])-1,60),fill=INK); x+=tw(F,t)+13
 def btn(x,y,w=24,h=22): raised(d,x,y,x+w-1,y+h-1); return x+w//2-1,y+h//2-1
-c=btn(58,68); d.rectangle((c[0]-5,c[1],c[0]+6,c[1]+1),fill=BK); d.rectangle((c[0],c[1]-5,c[0]+1,c[1]+6),fill=BK)
-c=btn(58,95); d.rectangle((c[0]-6,c[1],c[0]+7,c[1]+1),fill=BK)
-sunken(d,84,68,91,116,G); sunken(d,94,68,143,116,DK)
+c=btn(58,68); d.rectangle((c[0]-5,c[1],c[0]+6,c[1]+1),fill=INK); d.rectangle((c[0],c[1]-5,c[0]+1,c[1]+6),fill=INK)
+c=btn(58,95); d.rectangle((c[0]-6,c[1],c[0]+7,c[1]+1),fill=INK)
+sunken(d,84,68,91,116,FACE); sunken(d,94,68,143,116,DK)
 btn(147,68,72); btn(219,68); btn(243,68)
 def tri(cx,cy,s,dirn): 
-    for i in range(s): d.line((cx+dirn*i,cy-(s-1-i),cx+dirn*i,cy+(s-1-i)),fill=BK)
+    for i in range(s): d.line((cx+dirn*i,cy-(s-1-i),cx+dirn*i,cy+(s-1-i)),fill=INK)
 for n in range(5):
     x,y=btn(147+24*n,95)
-    if n==0: d.rectangle((x-6,y-4,x-5,y+4),fill=BK); tri(x,y,5,-1); tri(x+5,y,5,-1)
+    if n==0: d.rectangle((x-6,y-4,x-5,y+4),fill=INK); tri(x,y,5,-1); tri(x+5,y,5,-1)
     if n==1: tri(x,y,5,-1); tri(x+5,y,5,-1)
     if n==2: tri(x-4,y,5,1); tri(x+1,y,5,1)
-    if n==3: tri(x-5,y,5,1); tri(x,y,5,1); d.rectangle((x+5,y-4,x+6,y+4),fill=BK)
+    if n==3: tri(x-5,y,5,1); tri(x,y,5,1); d.rectangle((x+5,y-4,x+6,y+4),fill=INK)
 def heart(d,x,y,c): d.polygon([(x,y+5),(x-5,y),(x-5,y-3),(x-3,y-5),(x-1,y-5),(x,y-3),(x+1,y-5),(x+3,y-5),(x+5,y-3),(x+5,y)],fill=c)
-heart(d,254,105,BK)
+heart(d,254,105,INK)
 for t,y in(("Artist:",122),("Title:",147)):
-    d.text((84-tw(F,t),y+3),t,font=F,fill=BK); 
-    if t[0]=="A": d.line((84-tw(F,t),y+16,84-tw(F,t)+8,y+16),fill=BK)
+    d.text((84-tw(F,t),y+3),t,font=F,fill=INK); 
+    if t[0]=="A": d.line((84-tw(F,t),y+16,84-tw(F,t)+8,y+16),fill=INK)
     sunken(d,88,y,266,y+20); raised(d,249,y+2,264,y+18)
-    for i in range(4): d.line((253+i,y+9+i,260-i,y+9+i),fill=BK)
-sunken(d,88,172,239,189,DK)
+    for i in range(4): d.line((253+i,y+9+i,260-i,y+9+i),fill=INK)
+sunken(d,88,172,239,189,SHADE)
 # speaker and volume groove in the taskbar
-d.polygon([(5,225),(8,225),(13,220),(13,235),(8,230),(5,230)],fill=YE,outline=BK)
-for r in(4,8): d.arc((13-r,228-r,13+r,228+r),-50,50,fill=BK)
-sunken(d,30,220,131,236,DK)
+d.polygon([(5,225),(8,225),(13,220),(13,235),(8,230),(5,230)],fill=YE,outline=INK)
+for r in(4,8): d.arc((13-r,228-r,13+r,228+r),-50,50,fill=INK)
+sunken(d,30,220,131,236,SHADE)
 
 HOLES=[(96,70,45,45),(173,73,20,11),(219,68,24,22),(243,68,24,22),(249,100,12,11),(86,70,4,45),(92,125,155,15),(92,150,155,15),(52,173,34,15),(241,173,30,15),(90,174,148,14)]
 WINL,WIND=cut(bg.crop((47,23,274,198)),"window",47,23,HOLES)
 PBL,PBD=cut(bg.crop((0,216,320,240)),"playerbar",0,216,[(32,222,98,13),(138,221,68,15)]+TRAY)
-save(Image.new("RGB",(148,14),DK),"trough-song.bmp"); save(Image.new("RGB",(98,13),DK),"trough-vol.bmp"); save(Image.new("RGB",(4,45),G),"trough-side.bmp")
+save(Image.new("RGB",(148,14),SHADE),"trough-song.bmp"); save(Image.new("RGB",(98,13),SHADE),"trough-vol.bmp"); save(Image.new("RGB",(4,45),FACE),"trough-side.bmp")
 # moving parts
-def thumb(w,h): im=Image.new("RGB",(w,h),G); raised(ImageDraw.Draw(im),0,0,w-1,h-1); return im
+def thumb(w,h): im=Image.new("RGB",(w,h),FACE); raised(ImageDraw.Draw(im),0,0,w-1,h-1); return im
 save(thumb(10,14),"thumb-song.bmp"); save(thumb(10,13),"thumb-vol.bmp")
-save(Image.new("RGB",(148,14),G),"fill-song.bmp"); save(Image.new("RGB",(98,13),G),"fill-vol.bmp")
-save(Image.new("RGB",(4,45),NAVY),"fill-side.bmp")
+save(Image.new("RGB",(148,14),FACE),"fill-song.bmp"); save(Image.new("RGB",(98,13),FACE),"fill-vol.bmp")
+save(Image.new("RGB",(4,45),T1),"fill-side.bmp")
 # play button face: stop, play, pause, ff, rew
-s=Image.new("RGB",(20,55),G); d=ImageDraw.Draw(s)
+s=Image.new("RGB",(20,55),FACE); d=ImageDraw.Draw(s)
 for i in range(5):
     y=11*i+5
-    if i==0: d.rectangle((6,y-4,14,y+4),fill=BK)
-    if i==1: tri(8,y,5,1); d.line((7,y-5,7,y+5),fill=BK); d.line((8,y-4,8,y+4),fill=BK)
-    if i==2: d.rectangle((6,y-4,8,y+4),fill=BK); d.rectangle((11,y-4,13,y+4),fill=BK)
+    if i==0: d.rectangle((6,y-4,14,y+4),fill=INK)
+    if i==1: tri(8,y,5,1); d.line((7,y-5,7,y+5),fill=INK); d.line((8,y-4,8,y+4),fill=INK)
+    if i==2: d.rectangle((6,y-4,8,y+4),fill=INK); d.rectangle((11,y-4,13,y+4),fill=INK)
     if i==3: tri(4,y,5,1); tri(9,y,5,1)
     if i==4: tri(9,y,5,-1); tri(14,y,5,-1)
 save(s,"state.bmp")
 # toggles, 24x22 each: off, on (pushed in). Repeat has off, all, one
 def toggle(on):
-    im=Image.new("RGB",(24,22),G); d=ImageDraw.Draw(im)
+    im=Image.new("RGB",(24,22),FACE); d=ImageDraw.Draw(im)
     if on:
-        d.rectangle((0,0,23,21),fill=LG); d.line((0,21,0,0,23,0),fill=BK); d.line((1,20,1,1,22,1),fill=DK); d.line((0,21,23,21,23,0),fill=WH)
+        d.rectangle((0,0,23,21),fill=LIGHT); d.line((0,21,0,0,23,0),fill=EDGE); d.line((1,20,1,1,22,1),fill=SHADE); d.line((0,21,23,21,23,0),fill=HI)
     else: raised(d,0,0,23,21)
     return im,d
 def shuf(on):
-    im,d=toggle(on); c=BK if on else DK; o=on
+    im,d=toggle(on); c=INK if on else OFF; o=on
     for a,b_ in((6,14),(14,6)):
         d.line((4+o,a+o,7+o,a+o,14+o,b_+o,17+o,b_+o),fill=c); d.line((4+o,a+1+o,7+o,a+1+o,14+o,b_+1+o,17+o,b_+1+o),fill=c)
         d.polygon([(17+o,b_-2+o),(20+o,b_+o),(17+o,b_+3+o)],fill=c)
     return im
 def rep(m):
-    on=m>0; im,d=toggle(on); c=BK if on else DK; o=int(on)
+    on=m>0; im,d=toggle(on); c=INK if on else OFF; o=int(on)
     d.arc((5+o,4+o,17+o,15+o),120,60,fill=c,width=2); d.polygon([(10+o,12+o),(14+o,16+o),(10+o,19+o)],fill=c) 
     if m==2: d.line((11+o,7+o,11+o,11+o),fill=c); d.point((10+o,8+o),fill=c)
     return im
 s=Image.new("RGB",(24,44)); s.paste(shuf(0),(0,0)); s.paste(shuf(1),(0,22)); save(s,"shuffle.bmp")
 s=Image.new("RGB",(24,66)); [s.paste(rep(i),(0,22*i)) for i in range(3)]; save(s,"repeat.bmp")
 n=Image.new("RGB",(45,45),DK); dd=ImageDraw.Draw(n); cd(dd,5,5,17); save(n,"noart.bmp")
-s=Image.new("RGB",(12,22),G); dd=ImageDraw.Draw(s); heart(dd,5,5,BK); heart(dd,5,16,RED); save(s,"heart.bmp")
+s=Image.new("RGB",(12,22),FACE); dd=ImageDraw.Draw(s); heart(dd,5,5,INK); heart(dd,5,16,RED); save(s,"heart.bmp")
 
 U="15-Adobe-Helvetica.fnt"; HL=hx(NAVY)
 clock="%?cc<%?St(time format)<%cH:%cM|%cl:%cM>>"
 batdraw="%?bc<%xd(Bl)|%?bl<%xd(Ba)|%xd(Ba)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)>>"
-on=lambda bg,fg=BK:f"%Vs(gradient)%Vg({hx(bg)},{hx(bg)},{hx(fg)})"      # text on a flat colour, over any wallpaper
+on=lambda bg,fg=INK:f"%Vs(gradient)%Vg({hx(bg)},{hx(bg)},{hx(fg)})"      # text on a flat colour, over any wallpaper
 tray=f"""%V(208,221,34,15,2)
-{on(G)}%ar%bl%%
+{on(FACE)}%ar%bl%%
 %V(242,221,26,15,-)
 {batdraw}
 %V(271,221,43,15,2)
-{on(G)}%ac{clock}
+{on(FACE)}%ac{clock}
 """
 loads="".join(f"%xl(icon-{k.lower()},icon-{k.lower()}.bmp,16,0)\n" for k in ICONS)
 # what shows around the CD Player window: n, clip width and height
@@ -275,20 +289,20 @@ wps=f"""# Desktop 95 - CD Player, 320x240
 %pv(0,0,4,45,fill-side.bmp,vertical,backdrop,Z)
 # track
 %V(92,125,155,15,2)
-{on(WH)}%s%?ia<%ia|%?iA<%iA|Unknown artist>>
+{on(PAPER)}%s%?ia<%ia|%?iA<%iA|Unknown artist>>
 %V(92,150,155,15,2)
-{on(WH)}%s%?it<%it|%fn>
+{on(PAPER)}%s%?it<%it|%fn>
 %V(52,173,34,15,2)
-{on(G)}%ar%pc
+{on(FACE)}%ar%pc
 %V(241,173,30,15,2)
-{on(G)}%al%pt
+{on(FACE)}%al%pt
 %V(90,174,148,14,-)
 %pb(0,0,148,14,fill-song.bmp,slider,T,backdrop,X)
 # taskbar
 %V(32,222,98,13,-)
 %pv(0,0,98,13,fill-vol.bmp,slider,V,backdrop,Y)
 %V(138,221,68,15,2)
-{on(G)}%?mh<Hold|%?mv(2)<%pv dB|%pp of %pe>>
+{on(FACE)}%?mh<Hold|%?mv(2)<%pv dB|%pp of %pe>>
 {tray}"""
 # icon number carried by each main menu row in Rockbox 4.0 -> picture. %?LI starts at 1; the last slot is icon 0 (Database)
 M={29:0,28:11,20:4,21:5,2:6,9:7,24:8,10:9}
@@ -301,8 +315,8 @@ def backdrop(area,paper,ink,bar=18,hl=HL):
     x,y,w,h=area; dr=lambda *a:"%dr("+",".join(map(str,a))+")"
     if paper: label="paper"; ui=""; art=f"%Vl(paper,{x},{y},{w},{h},-)%VB\n{dr(0,0,w,h,paper)}\n"; show="%?if(%cs, =, 1)<|%Vd(paper)%?if(%cs, =, 21)<%VI(usb)%Vd(usb)>>"
     else:
-        x,y,w,h=8,bar+10,304,198-bar; ink="000000"; paper="C0C0C0"
-        art=(f"%Vl(window,3,3,314,210,-)%VB\n{dr(0,0,314,210,'000000')}{dr(0,0,313,209,'DFDFDF')}{dr(1,1,312,208,'808080')}{dr(1,1,311,207,'FFFFFF')}{dr(2,2,310,206,'C0C0C0')}{dr(3,3,308,bar,hl)}\n")
+        x,y,w,h=8,bar+10,304,198-bar; ink=hx(INK); paper=hx(FACE)
+        art=(f"%Vl(window,3,3,314,210,-)%VB\n{dr(0,0,314,210,hx(EDGE))}{dr(0,0,313,209,hx(LIGHT))}{dr(1,1,312,208,hx(SHADE))}{dr(1,1,311,207,hx(HI))}{dr(2,2,310,206,hx(FACE))}{dr(3,3,308,bar,hl)}\n")
         ui=f"%Vi(window,{x},{y},{w},{h},2)%Vf({ink})\n"; on_="%VI(window)%Vd(window)"; show=f"%?if(%cs, =, 1)<|%?if(%cs, =, 21)<%Vd(window)%VI(usb)%Vd(usb)|%?if(%cs, =, 10)<{on_}>>>"
     # The USB screen's area is one pixel high and lies on a line. Rockbox's own cable picture is cut down to that line, the
     # keypad mode it writes comes out right below it, and the theme's picture (200x64) goes above, against the right edge.
@@ -333,7 +347,7 @@ sbs=f"""# Desktop 95 - desktop, lists and taskbar, 320x240
 %s%?Lt< %Lt|  {SCREEN}>
 # taskbar
 %V(8,221,196,15,2)
-{on(G)}%?mp< |%s%?ia<%ia - >%?it<%it|%fn>|%s%?ia<%ia - >%?it<%it|%fn>|%s%?it<%it|%fn>|%s%?it<%it|%fn>>
+{on(FACE)}%?mp< |%s%?ia<%ia - >%?it<%it|%fn>|%s%?ia<%ia - >%?it<%it|%fn>|%s%?it<%it|%fn>|%s%?it<%it|%fn>>
 {tray}"""
 open(os.path.join(RB,"wps",NAME+".wps"),"w").write(wps); open(os.path.join(RB,"wps",NAME+".sbs"),"w").write(sbs)
 open(os.path.join(RB,"themes",NAME+".cfg"),"w").write(f"""# Desktop 95 theme for iPod Classic
@@ -390,8 +404,9 @@ ICON NAMES
   About 10 letters fit. Do not use the characters , ( ) % < > | ; # in a name.
   The names seen behind the CD Player window are in wps/Desktop95.wps, on the lines that start with %ac.
 """)
-z=os.path.join(HERE,NAME+"-theme.zip")
-with zipfile.ZipFile(z,"w",zipfile.ZIP_DEFLATED) as f:
-    for r,_,fs in os.walk(RB):
-        for x in fs: q=os.path.join(r,x); f.write(q,os.path.relpath(q,OUT))
-print(z,os.path.getsize(z),{l:tw(F,l) for _,l in ITEMS})
+if not ROLES:
+    z=os.path.join(HERE,NAME+"-theme.zip")
+    with zipfile.ZipFile(z,"w",zipfile.ZIP_DEFLATED) as f:
+        for r,_,fs in os.walk(RB):
+            for x in fs: q=os.path.join(r,x); f.write(q,os.path.relpath(q,OUT))
+    print(z,os.path.getsize(z),{l:tw(F,l) for _,l in ITEMS})

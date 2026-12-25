@@ -87,7 +87,7 @@ class MainActivity : Activity() {
         when (method) {
             "find" -> rememberedDevice()?.let { done(id, it) } ?: askFolder(id)
             "pick" -> askFolder(id)
-            "themes" -> themes(q).let { done(id, JSONObject().put("all", JSONArray(it.all())).put("ours", JSONArray(it.ours()))) }
+            "themes" -> themes(q).let { done(id, JSONObject().put("all", JSONArray(it.all())).put("ours", JSONArray(it.ours())).put("used", it.used() ?: JSONObject.NULL)) }
             "read" -> {
                 val answer = JSONObject()
                 for ((name, data) in themes(q).read(q.getString("theme"))) answer.put(name, Base64.encodeToString(data, Base64.NO_WRAP))
@@ -95,6 +95,20 @@ class MainActivity : Activity() {
             }
             "save" -> {
                 save(q)
+                done(id, true)
+            }
+            "copy-theme" -> {
+                themes(q).copy(q.getString("theme"), q.getString("name"))
+                done(id, true)
+            }
+            "rename-theme" -> {
+                themes(q).rename(q.getString("theme"), q.getString("name"))
+                done(id, true)
+            }
+            "drop-theme" -> {
+                val themes = themes(q)
+                keepBackup(themes, q.getString("theme"), "The theme couldn't be backed up, so it wasn't deleted.")
+                themes.delete(q.getString("theme"))
                 done(id, true)
             }
             "zip" -> {
@@ -136,17 +150,21 @@ class MainActivity : Activity() {
         Themes.check(theme, files.keys)
         val themes = themes(q)
         if (q.getBoolean("over")) {
-            val old = themes.backup(theme)
-            val stamp = SimpleDateFormat("yyyy-MM-dd HHmmss", Locale.US).format(Date())
-            try {
-                saveBackup("$theme $stamp.zip", old)
-            } catch (e: Exception) {
-                throw IOException("The old theme couldn't be backed up, so nothing was changed. (${e.message})")
-            }
+            keepBackup(themes, theme, "The old theme couldn't be backed up, so nothing was changed.")
         } else if (themes.exists(theme)) {
             throw IOException("There is already a theme with that name on this iPod.")
         }
         themes.save(theme, files)
+    }
+
+    private fun keepBackup(themes: Themes, theme: String, otherwise: String) {
+        val old = themes.backup(theme)
+        val stamp = SimpleDateFormat("yyyy-MM-dd HHmmss", Locale.US).format(Date())
+        try {
+            saveBackup("$theme $stamp.zip", old)
+        } catch (e: Exception) {
+            throw IOException("$otherwise (${e.message})")
+        }
     }
 
     private fun store(q: JSONObject) = SafStore(contentResolver, Uri.parse(q.getString("dev")))

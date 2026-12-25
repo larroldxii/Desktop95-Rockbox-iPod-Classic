@@ -12,6 +12,8 @@ interface Store {
     fun has(path: String): Boolean
     fun read(path: String): ByteArray
     fun write(path: String, data: ByteArray)
+    /** Deletes a file, or a folder that is empty. */
+    fun delete(path: String)
     /** Puts one file in the place of another in the same folder. */
     fun replace(old: String, fresh: String)
 }
@@ -34,13 +36,55 @@ class Themes(private val store: Store) {
         return mapOf("sbs" to store.read("wps/$theme.sbs")) + pictures.associate { it.removeSuffix(".bmp") to store.read("wps/$theme/$it") }
     }
 
+    /** The one the iPod had on when it was last switched off or connected. */
+    fun used(): String? =
+        if (!store.has("config.cfg")) null
+        else Regex("(?m)^sbs:\\s*/\\.rockbox/wps/(.+)\\.sbs\\s*$").find(String(store.read("config.cfg"), Charsets.UTF_8))?.groupValues?.get(1)
+
+    /** Copies a theme to a name that isn't in use yet. */
+    fun copy(from: String, to: String) {
+        requireOurs(from)
+        if (!NAME.matches(to)) throw IOException("That theme name can't be used.")
+        if (exists(to)) throw IOException("There is already a theme with that name on this iPod.")
+        val cfg = String(store.read("themes/$from.cfg"), Charsets.UTF_8).replace("/.rockbox/wps/$from.", "/.rockbox/wps/$to.")
+        if (listOf("sbs", "wps").any { "/.rockbox/wps/$to.$it" !in cfg })
+            throw IOException("This theme's settings file was changed by hand, so the app can't copy or rename it. Open it and save it as a new theme.")
+        try {
+            for (path in files(from)) store.write(path.replaceFirst("wps/$from", "wps/$to"), store.read(path))
+            // Last, so a half-copied theme never shows up in the iPod's list.
+            store.write("themes/$to.cfg", cfg.toByteArray())
+        } catch (e: IOException) {
+            remove(to)
+            throw e
+        }
+    }
+
+    /** The old name goes only when everything is there under the new one. */
+    fun rename(from: String, to: String) {
+        copy(from, to)
+        remove(from)
+    }
+
+    /** The caller keeps a backup first. */
+    fun delete(theme: String) {
+        requireOurs(theme)
+        remove(theme)
+    }
+
+    private fun remove(theme: String) {
+        for (path in listOf("themes/$theme.cfg") + files(theme)) if (store.has(path)) store.delete(path)
+        if (store.has("wps/$theme") && store.list("wps/$theme").isEmpty()) store.delete("wps/$theme")
+    }
+
+    /** A theme's skins and pictures, without its .cfg. */
+    private fun files(theme: String) = listOf("wps/$theme.sbs", "wps/$theme.wps") + store.list("wps/$theme").map { "wps/$theme/$it" }
+
     /** The theme as a zip that can be unpacked onto the iPod again. */
     fun backup(theme: String): ByteArray {
         requireOurs(theme)
-        val files = listOf("themes/$theme.cfg", "wps/$theme.sbs", "wps/$theme.wps") + store.list("wps/$theme").map { "wps/$theme/$it" }
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
-            for (path in files) {
+            for (path in listOf("themes/$theme.cfg") + files(theme)) {
                 zip.putNextEntry(ZipEntry(".rockbox/$path"))
                 zip.write(store.read(path))
                 zip.closeEntry()
@@ -59,7 +103,7 @@ class Themes(private val store: Store) {
         NAME.matches(theme) && listOf("$theme.sbs", "$theme.wps", "$theme/icon-files.bmp", "$theme/wallpaper.bmp").all { store.has("wps/$it") }
 
     private fun requireOurs(theme: String) {
-        if (!isOurs(theme)) throw IOException("This theme wasn't made from Desktop95, so it can't be opened or overwritten.")
+        if (!isOurs(theme)) throw IOException("This theme wasn't made from Desktop95, so the app leaves it alone.")
     }
 
     companion object {

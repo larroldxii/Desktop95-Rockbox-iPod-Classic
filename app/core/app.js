@@ -49,10 +49,33 @@ function tone(img,snap){
   for(let i=0;i<d.length;i+=4){let c=[d[i],d[i+1],d[i+2]];if(snap==="stock")c=c.map((v,j)=>v===255?v:j===1?v&252:v&248);c=grey(c,S.mono);if(snap)c=flat(c);d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2]}
   return img}
 
+/* ---------- color schemes ---------- */
+// The windows, title bars and taskbar. The theme's pictures and skins carry a stand-in for each part that a scheme colors:
+// red 202 and the part's number, or red 201 or 203 and how far along the title bar or the start menu's strip it is. In the skins it is {{FACE}} and so on.
+const scheme=(label,face,paper,ink,t1,t2,hl)=>({label,hl,colors:{face,paper,ink,t1,t2}});
+const SCHEMES={classic:scheme("Classic gray","#c0c0c0","#ffffff","#000000","#000080","#1084d0","#000080"),dark:scheme("Dark","#3a3a3a","#1e1e1e","#e8e8e8","#1c2c48","#3a6ea5","#2a5a9a"),
+  midnight:scheme("Midnight","#202840","#10162a","#dce6ff","#000000","#3050a0","#3858b0"),slate:scheme("Slate","#a8b8c8","#f4f8fc","#000000","#24405c","#6a90b4","#24405c"),
+  rose:scheme("Rose","#d0b4bc","#fff6f8","#000000","#803050","#c87890","#803050"),plum:scheme("Plum","#c0b0cc","#faf4ff","#000000","#4a2070","#9060b8","#4a2070"),
+  olive:scheme("Olive","#c4c4a0","#fffff0","#000000","#505010","#a0a040","#505010"),desert:scheme("Desert","#d8c8a8","#fffaf0","#000000","#8a4a18","#d09048","#8a4a18"),own:{label:"Your colors"}};
+const mix=(a,b,k)=>a.map((v,i)=>Math.floor(v+(b[i]-v)*k+1e-6)),ratio=(a,b)=>{const[x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return(x+.05)/(y+.05)};
+// Every part's color, worked out from the few a scheme names.
+function partColors(){
+  const c=S.colors,face=rgb(c.face),ink=rgb(c.ink),dark=lum(c.face)<.2,hi=mix(face,[255,255,255],.17+.83*Math.min(1,lum(c.face)/.5)),h=hexOf;
+  return{FACE:c.face,LIGHT:h(mix(face,hi,.5)),HI:h(hi),SHADE:h(mix(face,[0,0,0],1/3)),EDGE:"#000000",INK:c.ink,PAPER:c.paper,DIM:h(mix(ink,face,1/3)),T1:c.t1,ACC:dark?"#66a8ff":"#0000c0",TIME:ratio(S.hl,c.face)>=(dark?3:1.5)?S.hl:c.ink,OFF:h(dark?mix(face,ink,.35):mix(face,[0,0,0],1/3)),NV:c.t1,HL:S.hl}}
+// A picture of the theme in the scheme's colors. For the iPod it is filtered too, with flat colors kept on the iPod's own levels.
+function dress(b64,ipod){
+  const c=readBmp(b64bytes(b64)),x=c.getContext("2d"),im=x.getImageData(0,0,c.width,c.height),d=im.data,p=partColors(),fix=v=>flat(ipod?grey(v,S.mono):v),by=T.parts.map(k=>fix(rgb(p[k]))),t1=rgb(S.colors.t1),t2=rgb(S.colors.t2);
+  for(let i=0;i<d.length;i+=4){let v;if(!d[i+3])continue;
+    if(d[i]===202)v=by[d[i+1]-1];else if(d[i]===201)v=fix(mix(t1,t2,(d[i+1]*256+d[i+2])/65535));else if(d[i]===203)v=fix(t1.map(c=>Math.min(255,Math.floor(c*(200-88*(d[i+1]*256+d[i+2])/65535)/128+1e-6))));else if(ipod&&S.mono)v=flat(grey([0,1,2].map(j=>d[i+j]===255?255:d[i+j]&(j===1?252:248)),S.mono));else continue;
+    d[i]=v[0];d[i+1]=v[1];d[i+2]=v[2]}
+  if(ipod)return writeBmp(im,true);x.putImageData(im,0,0);return c}
+const dressed=new Map;let dressedFor="";
+const look=b64=>{const k=JSON.stringify(S.colors);if(k!==dressedFor){dressed.clear();dressedFor=k}if(!dressed.has(b64))dressed.set(b64,dress(b64));return dressed.get(b64)};
+
 /* ---------- state ---------- */
 // What lies over each startup picture unless the user changes it: the logo and the "Starting iPod" window.
 function bootUsual(){return{sky:{logo:true,win:false},window:{logo:false,win:true},prompt:{logo:false,win:false},own:{logo:false,win:false}}}
-const S={view:"desk",wall:null,zoom:100,dark:0,cx:.5,cy:.5,color:"#008080",hl:"#000080",mono:0,list:"classic",play:"classic",usb:"plug",boot:"sky",bootOn:bootUsual(),bootFull:true,bootPos:50,bootPic:null,names:[...T.names],icons:{},lists:{},players:{},stock:{},pv:{}};
+const S={view:"desk",wall:null,zoom:100,dark:0,cx:.5,cy:.5,color:"#008080",hl:"#000080",mono:0,list:"classic",play:"classic",scheme:"classic",colors:{...SCHEMES.classic.colors},own:null,usb:"plug",boot:"sky",bootOn:bootUsual(),bootFull:true,bootPos:50,bootPic:null,names:[...T.names],icons:{},covers:{},stock:{},pv:{}};
 function wallCanvas(){
   const c=canvas(W,H),x=c.getContext("2d");
   if(!S.wall){x.fillStyle=`rgb(${flat(rgb(S.color))})`;x.fillRect(0,0,W,H);return c}
@@ -73,46 +96,59 @@ function label(x,s,left,top,color,font=UI){
 // The USB screen: a design from USB, in the window of the list style, or in one of its own where a list has no window.
 const USB={plug:{label:"USB plug"},pc:{label:"iPod to PC",mid:true},songs:{label:"Flying songs",mid:true},drive:{label:"Removable drive"}};
 function paintUsb(x,list,id){
-  const m=T.lists[list],t=m?.title,name="Connected to PC";let area,ink="#000";
+  const m=T.lists[list],t=m?.title,name="Connected to PC";let area,ink=S.colors.ink;
   if(m?.paper){area=m.area;if(m.paper==="000000")ink="#c0c0c0";paintFrame(x,list,name)}
   else{const bar=m?22:18,fill=(c,l,t,w,h)=>{x.fillStyle=c;x.fillRect(l,t,w,h)};area=[8,bar+10,304,198-bar];
-    fill("#000",3,3,314,210);fill("#dfdfdf",3,3,313,209);fill("#808080",4,4,312,208);fill("#fff",4,4,311,207);fill("#c0c0c0",5,5,310,206);fill(S.hl,6,6,308,bar);label(x,"  "+name,...m?[t.at[0],t.at[1]]:[0,8],"#fff",t?.font)}
+    const c=partColors();fill(c.EDGE,3,3,314,210);fill(c.LIGHT,3,3,313,209);fill(c.SHADE,4,4,312,208);fill(c.HI,4,4,311,207);fill(c.FACE,5,5,310,206);fill(S.hl,6,6,308,bar);label(x,"  "+name,...m?[t.at[0],t.at[1]]:[0,8],"#fff",t?.font)}
   const[l,top,w,h]=area,line=top+h-20,mid=(s,y)=>label(x,s,l+(w-width(s)>>1),y,ink);
   mid("Eject the iPod on your PC",top+6);mid("before you unplug it.",top+21);mid("USB Keypad Mode: Multimedia",line+1);
-  x.fillStyle="#808080";x.fillRect(l+4,line,w-8,1);x.drawImage(S.usbs[id],l+(USB[id].mid?w-200>>1:w-200),top+36+(line-top-100>>1))}
+  x.fillStyle=m?.paper==="000000"?"#808080":partColors().SHADE;x.fillRect(l+4,line,w-8,1);x.drawImage(S.usbs[id],l+(USB[id].mid?w-200>>1:w-200),top+36+(line-top-100>>1))}
 // The list screen, drawn from the same description and pictures that make up the theme.
 const SONGS=["01 Low Tide","02 Ferry Window","03 Salt on the Radio","04 A Very Long Walk Home Along the Breakwater"],ALBUM="Harbour Lights";
 function box(x,[l,t,w,h],bg,fn){x.save();x.beginPath();x.rect(l,t,w,h);x.clip();if(bg){x.fillStyle=`rgb(${flat(rgb("#"+bg))})`;x.fillRect(l,t,w,h)}fn&&fn();x.restore()}
-const hue=c=>c==="{{HL}}"||!c?S.hl.slice(1):c==="{{NV}}"?"000080":c;
+const hue=c=>{const m=/^\{\{(\w+)\}\}$/.exec(c||"{{HL}}");return m?partColors()[m[1]].slice(1):c};
 function paintList(x,id){
   const m=T.lists[id];
   if(!m){label(x,ALBUM,4,8,"#fff");SONGS.forEach((s,i)=>{if(i===1){x.fillStyle=S.hl;x.fillRect(0,24+i*15,W,15)}label(x,s,4,24+i*15,"#fff")});return}
-  const p=S.lists[id],r=m.row,[ax,ay,aw]=m.area;paintFrame(x,id,ALBUM);
-  SONGS.forEach((s,i)=>{const on=i===1,y=ay+i*r.h,bg=on?hue(r.hl):r.bg===undefined?"FFFFFF":r.bg;
-    box(x,[ax,y,aw,r.h],bg,()=>{});box(x,[ax+r.x,y,aw-r.x-3,r.h],"",()=>label(x,s,ax+r.x,y+r.ty,"#"+(on?r.sel||"FFFFFF":r.fg||"000000"),r.font));
-    if(r.icon!==false)x.drawImage(on||!m.paper?S.lists.light:p["row-note"],ax+(r.ix??3),y+(r.h-16>>1))});
+  const r=m.row,[ax,ay,aw]=m.area;paintFrame(x,id,ALBUM);
+  SONGS.forEach((s,i)=>{const on=i===1,y=ay+i*r.h,bg=on?hue(r.hl):r.bg===undefined?hue("{{PAPER}}"):r.bg&&hue(r.bg);
+    box(x,[ax,y,aw,r.h],bg,()=>{});box(x,[ax+r.x,y,aw-r.x-3,r.h],"",()=>label(x,s,ax+r.x,y+r.ty,"#"+(on?r.sel||"FFFFFF":hue(r.fg||"{{INK}}")),r.font));
+    if(r.icon!==false)x.drawImage(look(on||!m.paper?T.lists.largeprint.img["row-note"]:m.img["row-note"]),ax+(r.ix??3),y+(r.h-16>>1))});
 }
 // Everything around the rows: the window, its title and what is playing beside it.
 function paintFrame(x,id,name){
-  const m=T.lists[id],p=S.lists[id],t=m.title;
-  m.frame.forEach(([k,l,o])=>x.drawImage(p[k],l,o));
-  box(x,t.at,t.bg&&hue(t.bg),()=>label(x,(t.pre||"")+name+(t.post||""),t.at[0],t.at[1],"#"+t.fg,t.font));
-  if(m.paper)box(x,m.area,m.paper);
+  const m=T.lists[id],t=m.title;
+  m.frame.forEach(([k,l,o])=>x.drawImage(look(m.img[k]),l,o));
+  box(x,t.at,t.bg&&hue(t.bg),()=>label(x,(t.pre||"")+name+(t.post||""),t.at[0],t.at[1],"#"+hue(t.fg),t.font));
+  if(m.paper)box(x,m.area,hue(m.paper));
   if(m.art)x.drawImage(S.pv.art,m.art[0],m.art[1]);
-  (m.side||[]).forEach(([l,y,w,f,s])=>box(x,[l,y,w,f===UI?15:14],"C0C0C0",()=>label(x,s,l+Math.max(0,w-width(s,f)>>1),y,"#000",f)))}
+  (m.side||[]).forEach(([l,y,w,f,s])=>box(x,[l,y,w,f===UI?15:14],hue("{{FACE}}"),()=>label(x,s,l+Math.max(0,w-width(s,f)>>1),y,S.colors.ink,f)))}
 // The CD Player screen, the same way: pictures, live text and bars from the style's description.
 function paintPlay(x,id){
   const m=T.players[id];
-  if(!m){desktop(x,true);x.drawImage(S.pv.window,47,23);x.drawImage(S.pv.playbar,0,216);return}
-  const p=S.players[id],pic=k=>p[k]||S.players.base[k];
-  m.frame.forEach(([k,l,t])=>x.drawImage(p[k],l,t));
-  if(m.bar)x.drawImage(S.pv.playbar1,0,216);
+  if(!m){paintClassic(x);return}
+  const pic=k=>look(m.img[k]||T.img[k]);
+  m.frame.forEach(([k,l,t])=>x.drawImage(pic(k),l,t));
+  if(m.bar)playBar(x);
   m.show.forEach(([k,n,of,l,t])=>{const c=pic(k),h=c.height/of;x.drawImage(c,0,n*h,c.width,h,l,t,c.width,h)});
-  m.bars.forEach(([back,front,l,t,part])=>{const b=p[back],f=m.fill?.[0]===front?progress(m.fill):p[front],w=Math.round(b.width*part);x.drawImage(b,l,t);x.drawImage(f,0,0,w,b.height,l,t,w,b.height)});
-  m.texts.forEach(([l,t,w,h,f,bg,fg,runs])=>box(x,[l,t,w,h],bg==="{{HL}}"?S.hl.slice(1):bg,()=>runs.forEach(([at,s])=>label(x,s,l+(at==="l"?0:Math.max(0,w-width(s,f))>>(at==="c"?1:0)),t,fg==="{{HL}}"?S.hl:"#"+fg,f))));
-  x.drawImage(p.cover,m.art[0],m.art[1])}
+  m.bars.forEach(([back,front,l,t,part])=>{const b=pic(back),f=m.fill?.[0]===front?progress(m.fill):pic(front),w=Math.round(b.width*part);x.drawImage(b,l,t);x.drawImage(f,0,0,w,b.height,l,t,w,b.height)});
+  m.texts.forEach(([l,t,w,h,f,bg,fg,runs])=>box(x,[l,t,w,h],bg&&hue(bg),()=>runs.forEach(([at,s])=>label(x,s,l+(at==="l"?0:Math.max(0,w-width(s,f))>>(at==="c"?1:0)),t,"#"+hue(fg),f))));
+  x.drawImage(S.covers[id],m.art[0],m.art[1])}
+const pieces=(x,k)=>T.frames[k].forEach(([n,l,t])=>x.drawImage(look(T.img[n]),l,t));
+const frameOf=(x,k,n,of,l,t)=>{const c=look(T.img[k]),h=c.height/of;x.drawImage(c,0,n*h,c.width,h,l,t,c.width,h)};
+const slider=(x,k,l,t,w,h,part)=>{const at=Math.round(w*part);x.drawImage(look(T.img["trough-"+k]),l,t);x.drawImage(look(T.img["fill-"+k]),0,0,at,h,l,t,at,h);x.drawImage(look(T.img["thumb-"+k]),l+at-5,t)};
+// The taskbar: what is playing, or the volume, and then the battery and the clock.
+function tray(x){const c=S.colors;label(x,"91%",242-width("91%"),221,c.ink);frameOf(x,"battery-bar",9,12,242,221);label(x,"21:23",271+(43-width("21:23")>>1),221,c.ink)}
+function taskBar(x,song){pieces(x,"bar");const c=S.colors;x.fillStyle=c.face;for(const[l,w]of[[8,196],[208,34],[271,43]])x.fillRect(l,221,w,15);if(song)label(x,"Paper Lanterns - Low Tide",8,221,c.ink);tray(x)}
+function playBar(x){pieces(x,"playerbar");const c=S.colors;x.fillStyle=c.face;for(const[l,w]of[[138,68],[208,34],[271,43]])x.fillRect(l,221,w,15);slider(x,"vol",32,222,98,13,.74);label(x,"1 of 4",138,221,c.ink);tray(x)}
+function paintClassic(x){
+  desktop(x,true);pieces(x,"window");playBar(x);const c=S.colors;x.drawImage(S.covers.classic,96,70);
+  frameOf(x,"state",1,5,173,73);frameOf(x,"shuffle",0,2,219,68);frameOf(x,"repeat",0,3,243,68);frameOf(x,"heart",0,2,249,100);
+  x.drawImage(look(T.img["trough-side"]),86,70);x.drawImage(look(T.img["fill-side"]),0,12,4,33,86,82,4,33);
+  for(const[l,t,w,s,bg,right]of[[92,125,155,"Paper Lanterns",c.paper],[92,150,155,"Low Tide",c.paper],[52,173,34,"1:30",c.face,1],[241,173,30,"3:37",c.face]]){x.fillStyle=bg;x.fillRect(l,t,w,15);label(x,s,right?l+w-width(s):l,t,c.ink)}
+  slider(x,"song",90,174,148,14,.41)}
 // Progress blocks in the highlight color, with white gaps.
-function progress([,w,h,step]){const c=canvas(w,h),x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.fillStyle=S.hl;for(let i=0;i<w;i+=step)x.fillRect(i,0,step-2,h);return c}
+function progress([,w,h,step]){const c=canvas(w,h),x=c.getContext("2d");x.fillStyle=S.colors.paper;x.fillRect(0,0,w,h);x.fillStyle=S.hl;for(let i=0;i<w;i+=step)x.fillRect(i,0,step-2,h);return c}
 // The desktop icons: the main menu, or what shows around the classic CD Player window.
 function desktop(x,behind){ICONS.slice(0,9).forEach(([k,n],i)=>{
   const cx=i%5*64,cy=4+(i/5|0)*66,name=S.names[n[0]],named=!behind||[0,4,5].includes(i);
@@ -124,21 +160,21 @@ function desktop(x,behind){ICONS.slice(0,9).forEach(([k,n],i)=>{
 function paint(x,view,id){
   if(view==="boot"){paintBoot(x,id);return}
   x.drawImage(wallC,0,0);
-  if(view==="play")paintPlay(x,id);else if(view==="usb"){paintUsb(x,S.list,id);x.drawImage(S.pv.song,0,216)}else if(view==="list"){paintList(x,id);x.drawImage(S.pv.song,0,216)}else{desktop(x);x.drawImage(S.pv.bar,0,216)}
+  if(view==="play")paintPlay(x,id);else if(view==="usb"){paintUsb(x,S.list,id);taskBar(x,true)}else if(view==="list"){paintList(x,id);taskBar(x,true)}else{desktop(x);taskBar(x)}
   toneScreen(x,view==="play"?T.players[id]?.art||ART:view==="list"?T.lists[id]?.art:view==="usb"&&T.lists[S.list]?.art)}
 let wallC;
 function draw(redoWall){
-  $("hl-warn").hidden=lum(toned(S.hl))<=.183;$("mono-out").textContent=S.mono?S.mono+"%":"Off";$("art-note").hidden=!S.mono;
+  $("hl-warn").hidden=lum(toned(S.hl))<=.183;$("t-warn").hidden=lum(toned(S.colors.t1))<=.183;$("mono-out").textContent=S.mono?S.mono+"%":"Off";$("art-note").hidden=!S.mono;
   if(redoWall||!wallC)wallC=wallCanvas();
   const x=$("cv").getContext("2d");x.imageSmoothingEnabled=false;paint(x,S.view,S.view==="play"?S.play:S.view==="boot"?S.boot:S.view==="usb"?S.usb:S.list);
-  if(!$("p-list").hidden)thumbs("list","play","usb");if(!$("p-wall").hidden)thumbs("boot");
+  if(!$("p-list").hidden)thumbs("list","play","usb");if(!$("p-wall").hidden)thumbs("boot");if(!$("p-color").hidden)thumbs("scheme");
   const d=wallC.getContext("2d").getImageData(0,24,W,192).data,sum=[0,0,0];for(let i=0;i<d.length;i+=16)for(let j=0;j<3;j++)sum[j]+=d[i+j];
   const a=grey(sum.map(v=>v/(d.length/16)),S.mono),b=grey(rgb(S.hl),S.mono);$("hl-blend").hidden=Math.max(...a.map((v,i)=>Math.abs(v-b[i])))>=28;
   $("cv").classList.toggle("drag",!!S.wall)}
 
 function toneScreen(x,art){if(!S.mono)return;const a=art&&x.getImageData(...art);x.putImageData(tone(x.getImageData(0,0,W,H)),0,0);if(a)x.putImageData(a,art[0],art[1])}
 // Small live pictures of every style, with the user's own wallpaper and colors.
-function thumbs(...views){document.querySelectorAll("[data-style]").forEach(b=>{const v=b.dataset.style,id=b.dataset.id;if(!views.includes(v))return;b.hidden=id==="own"&&!S.bootPic;if(b.hidden)return;paint(b.querySelector("canvas").getContext("2d"),v,id);b.setAttribute("aria-pressed",id===S[v])})}
+function thumbs(...views){document.querySelectorAll("[data-style]").forEach(b=>{const v=b.dataset.style,id=b.dataset.id;if(!views.includes(v))return;b.hidden=id==="own"&&!(v==="scheme"?S.own:S.bootPic);if(b.hidden)return;const x=b.querySelector("canvas").getContext("2d");if(v==="scheme"){const was=[S.colors,S.hl];S.colors=id==="own"?S.own:SCHEMES[id].colors;S.hl=id===S.scheme?S.hl:SCHEMES[id].hl||S.hl;paint(x,"list",S.list==="classic"||S.list==="prompt"||S.list==="largeprint"?"explorer":S.list);[S.colors,S.hl]=was}else paint(x,v,id);b.setAttribute("aria-pressed",id===S[v])})}
 
 /* ---------- startup screen ---------- */
 // Rockbox's logo is a plain 320x98 picture inside its program file, rockbox.ipod. Only those bytes and the checksum change,
@@ -194,23 +230,23 @@ const lum=h=>{const[r,g,b]=rgb(h).map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.05
 
 /* ---------- theme in, theme out ---------- */
 function build(id){
-  const f={},L=T.lists[S.list],P=T.players[S.play],fill=s=>s.replace(/\{\{N(\d+)\}\}/g,(_,i)=>S.names[i].trim()).replaceAll("{{HL}}",toned(S.hl).slice(1).toUpperCase()).replaceAll("{{NV}}",toned("#000080").slice(1).toUpperCase()).replaceAll("{{ID}}",id);
+  const f={},part=partColors(),L=T.lists[S.list],P=T.players[S.play],fill=s=>s.replace(/\{\{N(\d+)\}\}/g,(_,i)=>S.names[i].trim()).replaceAll("{{ID}}",id).replace(/\{\{(\w+)\}\}/g,(_,k)=>toned(part[k]).slice(1).toUpperCase());
   f[`themes/${id}.cfg`]=text(fill(T.cfg).replace("008080",toned("#008080").slice(1).toUpperCase()));
   // The first line and the color-*.bmp files remember the full colors, so the slider still works after reopening.
-  f[`wps/${id}.sbs`]=text((S.mono?`# MONOCHROME ${S.mono} ${S.hl.slice(1).toUpperCase()}\n`:"")+(P?`# PLAYER ${S.play}\n`:"")+fill(L?L.sbs:T.sbs)
+  f[`wps/${id}.sbs`]=text((S.mono?`# MONOCHROME ${S.mono} ${S.hl.slice(1).toUpperCase()}\n`:"")+(P?`# PLAYER ${S.play}\n`:"")+(S.scheme==="classic"?"":`# SCHEME ${S.scheme} ${COLORS.map(k=>S.colors[k].slice(1).toUpperCase()).join(" ")}\n`)+fill(L?L.sbs:T.sbs)
     .replace("# USB picture: plug",`# USB picture: ${S.usb}`).replace(/(%Vl\(usb,\d+,\d+,(\d+),\d+,-\)\n%x\(cable,usb\.bmp,)\d+/,(_,a,w)=>a+(USB[S.usb].mid?w-200>>1:w-200)));
   // A CD Player style has a few colors of its own in the text, which the slider has to reach too.
-  f[`wps/${id}.wps`]=text(P?fill(P.wps).replace(/%(?:V[gf]|dr)\([^)]*\)/g,t=>S.mono?t.replace(/\b[0-9A-F]{6}\b/g,c=>toned("#"+c).slice(1).toUpperCase()):t):fill(T.wps));
+  f[`wps/${id}.wps`]=text(fill(P?P.wps.replace(/%(?:V[gf]|dr)\([^)]*\)/g,t=>S.mono?t.replace(/\b[0-9A-F]{6}\b/g,c=>toned("#"+c).slice(1).toUpperCase()):t):T.wps));
   const px=(c,a,snap)=>writeBmp(tone(c.getContext("2d").getImageData(0,0,c.width,c.height),snap),a),raw=(c,a)=>writeBmp(c.getContext("2d").getImageData(0,0,c.width,c.height),a);
-  for(const k in T.img)f[`wps/${id}/${k}.bmp`]=S.mono?px(readBmp(b64bytes(T.img[k])),true,"stock"):b64bytes(T.img[k]);
-  f[`wps/${id}/usb.bmp`]=S.mono?px(S.usbs[S.usb],true,"stock"):b64bytes(T.usb[S.usb]);
+  for(const k in T.img)f[`wps/${id}/${k}.bmp`]=dress(T.img[k],true);
+  f[`wps/${id}/usb.bmp`]=dress(T.usb[S.usb],true);
   if(L){
-    for(const k in L.img)f[`wps/${id}/${k}.bmp`]=S.mono?px(readBmp(b64bytes(L.img[k])),true,"stock"):b64bytes(L.img[k]);
+    for(const k in L.img)f[`wps/${id}/${k}.bmp`]=dress(L.img[k],true);
     // Icons on the selected row are drawn on the highlight color itself.
     if(L.row.icon!==false)for(const k of["folder","note","page","plugin","setting"]){const c=canvas(16,16),x=c.getContext("2d");x.fillStyle=S.hl;x.fillRect(0,0,16,16);x.drawImage(readBmp(b64bytes(T.lists.largeprint.img["row-"+k])),0,0);f[`wps/${id}/sel-${k}.bmp`]=px(c,false,true)}
     for(const k of L.fonts)f[`fonts/${k}.fnt`]=b64bytes(T.fontFiles[k])}
   if(P){
-    for(const k in P.img)f[`wps/${id}/${k}.bmp`]=S.mono?px(readBmp(b64bytes(P.img[k])),true,"stock"):b64bytes(P.img[k]);
+    for(const k in P.img)f[`wps/${id}/${k}.bmp`]=dress(P.img[k],true);
     if(P.fill)f[`wps/${id}/${P.fill[0]}.bmp`]=px(progress(P.fill),false,true);
     for(const k of P.fonts)f[`fonts/${k}.fnt`]=b64bytes(T.fontFiles[k])}
   const wall=wallCanvas();f[`wps/${id}/wallpaper.bmp`]=px(wall,false,!S.wall);if(S.mono)f[`wps/${id}/color-wallpaper.bmp`]=raw(wall,false);
@@ -225,26 +261,32 @@ function parseSbs(s,style){ // the template with holes is also the pattern that 
   const L=T.lists[style],[,,aw,ah]=L?.area||[],paper=L?.paper?`%Vl(row,0,0,${aw},${ah},2)\n%?if(%LR, =, 1)<%dr(0,0,${aw},${ah},${L.paper})>\n`:"";
   // What is between these two lines is the same for everyone, and differs between versions.
   const bare=t=>t.replace(/# backdrop:[^]*# end of backdrop\n/,""),old=!s.includes("# backdrop:");known=bare(known);s=bare(norm(s));
-  if(old)known=known.replace("%Vl(row,",paper+"%Vl(row,").replace("%wd\n","%wd\n%X(wallpaper.bmp)\n").replace(/(%Vi\(list,.*%Vf\()\w+/,"$1FFFFFF")
+  if(old)known=known.replace("%Vl(row,",paper+"%Vl(row,").replace("%wd\n","%wd\n%X(wallpaper.bmp)\n").replace(/(%Vi\(list,.*%Vf\()[\w{}]+/,"$1FFFFFF")
     .replace(/\| *%\?if\(%cs, =, 21\)<Connected to PC.*\{\{N5\}\}\| >>>/,style==="classic"?"":"| ");
-  const p=known.split(/(\{\{\w+\}\})/).map(t=>{const m=/^\{\{(\w+)\}\}$/.exec(t);if(m){order.push(m[1]);return m[1]==="HL"||m[1]==="NV"?"([0-9a-fA-F]{6})":"([^|<>\\n]*?)"}return t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}).join("");
+  const p=known.split(/(\{\{\w+\}\})/).map(t=>{const m=/^\{\{(\w+)\}\}$/.exec(t);if(m){order.push(m[1]);return/^N\d/.test(m[1])?"([^|<>\\n]*?)":"([0-9a-fA-F]{6})"}return t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}).join("");
   const m=new RegExp("^"+p+"$").exec(norm(s));if(!m)return null;
   const o={};order.forEach((k,i)=>o[k]=m[i+1]);return o}
-function open(files){
+const COLORS=["face","paper","ink","t1","t2"];
+// The design a saved theme was made from. whole is false if its text was changed by hand.
+function readTheme(files){
+  const d={names:[...S.names],icons:{},hl:S.hl,color:S.color};
   let sbs=new TextDecoder().decode(files.sbs);const mono=/^# MONOCHROME (\d+) ([0-9A-F]{6})\r?\n/.exec(sbs);if(mono)sbs=sbs.slice(mono[0].length);
   const player=/^# PLAYER (\w+)\r?\n/.exec(sbs);if(player)sbs=sbs.slice(player[0].length);
+  const dye=/^# SCHEME (\w+)((?: [0-9A-F]{6}){5})\r?\n/.exec(sbs);if(dye)sbs=sbs.slice(dye[0].length);
+  d.scheme=dye&&Object.hasOwn(SCHEMES,dye[1])?dye[1]:"classic";d.colors=dye?Object.fromEntries(dye[2].trim().split(" ").map((c,i)=>[COLORS[i],"#"+c.toLowerCase()])):{...SCHEMES.classic.colors};d.own=d.scheme==="own"?{...d.colors}:null;
   // In a monochrome theme only pictures of the user's own have a color-*.bmp; the other icons are the standard ones.
   let got=null,style="classic";for(style of["classic",...Object.keys(T.lists)])if(got=parseSbs(sbs,style))break;
   const wall=readBmp(mono&&files["color-wallpaper"]||files.wallpaper),icons={};
-  if(mono&&got)got.HL=mono[2];S.mono=mono?Math.min(100,+mono[1]):0;
+  if(mono&&got)got.HL=mono[2];d.mono=mono?Math.min(100,+mono[1]):0;
   for(const[k]of ICONS){const u=files[(mono?"color-icon-":"icon-")+k];if(u)icons[k]=readBmp(u)}
-  S.list=got?style:"classic";S.play=T.players[player?.[1]]?player[1]:"classic";const usb=/^# USB picture: (\w+)\r?$/m.exec(sbs)?.[1];S.usb=Object.hasOwn(USB,usb)?usb:"plug";S.wall=wall;S.zoom=100;S.dark=0;S.cx=S.cy=.5;
-  const d=wall.getContext("2d").getImageData(0,0,wall.width,wall.height).data;let one=true;
-  for(let i=4;i<d.length&&one;i++)one=d[i]===d[i%4];
-  if(one){S.wall=null;S.color="#"+[d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,"0")).join("")}
-  for(const[k]of ICONS){const px=c=>c.getContext("2d").getImageData(0,0,c.width,c.height).data.join(),n=icons[k];S.icons[k]=n&&px(n)!==px(S.stock[k])?n:S.stock[k]}
-  S.names[10]=T.names[10];if(got){S.names=S.names.map((n,i)=>got["N"+i]??n);if(/^[0-9a-f]{6}$/i.test(got.HL))S.hl="#"+got.HL.toLowerCase()}
-  sync();return!!got}
+  d.list=got?style:"classic";d.play=T.players[player?.[1]]?player[1]:"classic";const usb=/^# USB picture: (\w+)\r?$/m.exec(sbs)?.[1];d.usb=Object.hasOwn(USB,usb)?usb:"plug";d.wall=wall;d.zoom=100;d.dark=0;d.cx=d.cy=.5;
+  const q=wall.getContext("2d").getImageData(0,0,wall.width,wall.height).data;let one=true;
+  for(let i=4;i<q.length&&one;i++)one=q[i]===q[i%4];
+  if(one){d.wall=null;d.color="#"+[q[0],q[1],q[2]].map(v=>v.toString(16).padStart(2,"0")).join("")}
+  for(const[k]of ICONS){const px=c=>c.getContext("2d").getImageData(0,0,c.width,c.height).data.join(),n=icons[k];d.icons[k]=n&&px(n)!==px(S.stock[k])?n:S.stock[k]}
+  d.names[10]=T.names[10];if(got){d.names=d.names.map((n,i)=>got["N"+i]??n);if(/^[0-9a-f]{6}$/i.test(got.HL))d.hl="#"+got.HL.toLowerCase()}
+  return{whole:!!got,d}}
+function open(files){const{whole,d}=readTheme(files);Object.assign(S,d);sync();return whole}
 
 /* ---------- zip (stored, no compression) ---------- */
 const CRC=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^n>>>1:n>>>1;return n>>>0});
@@ -266,7 +308,7 @@ function ask(title,msg,buttons){return new Promise(done=>{
   $("dlg-t").textContent=title;$("dlg-m").textContent=msg;$("dlg-b").replaceChildren(...buttons.map(([t,v],i)=>{const b=document.createElement("button");b.className="b"+(i===buttons.length-1?" go":"");b.textContent=t;b.onclick=()=>{$("dlg").close(v)};return b}));
   $("dlg").returnValue="";$("dlg").onclose=()=>done($("dlg").returnValue);$("dlg").showModal()})}
 function tab(id){for(const t of document.querySelectorAll("[role=tab]")){const on=t.id===id;t.setAttribute("aria-selected",on);t.tabIndex=on?0:-1;$(t.getAttribute("aria-controls")).hidden=!on}}
-document.querySelectorAll("[role=tab]").forEach((t,i,all)=>{t.onclick=()=>{tab(t.id);if(t.id==="t-list"&&!["play","usb"].includes(S.view))showView("list");else draw()};t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=all[(i+d+all.length)%all.length];n.click();n.focus()}}});
+document.querySelectorAll("[role=tab]").forEach((t,i,all)=>{t.onclick=()=>{tab(t.id);if(t.id==="t-list"&&!["play","usb"].includes(S.view))showView("list");else draw();if(t.id==="t-save")drawThumbs()};t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=all[(i+d+all.length)%all.length];n.click();n.focus()}}});
 function showView(v){S.view=v;document.querySelectorAll("[data-view]").forEach(o=>o.setAttribute("aria-pressed",o.dataset.view===v));draw()}
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
 let onPick;
@@ -317,6 +359,18 @@ function colorWheel(box,onChange){
   return set}
 const setWallWheel=colorWheel($("plain-tools"),c=>{S.color=c;draw(1)}),setHlWheel=colorWheel($("hl-tools"),c=>setHl(c));
 function setHl(h){S.hl=h;setHlWheel(h);[...$("sw").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===h));draw()}
+// A scheme brings its own highlight color, which can still be changed after.
+function setScheme(id){S.scheme=id;S.colors={...id==="own"?S.own:SCHEMES[id].colors};syncOwn();showView(windowView());if(SCHEMES[id].hl)setHl(SCHEMES[id].hl)}
+// The user's own: from the window and title bar colors, everything else follows.
+let ownPart="face";
+const setOwnWheel=colorWheel($("own-tools"),c=>{
+  const o={...S.colors,[ownPart]:c},light=lum(o.face)>.2;
+  if(ownPart==="face"){o.ink=light?"#000000":"#e8e8e8";o.paper=hexOf(light?mix(rgb(c),[255,255,255],.9):mix(rgb(c),[0,0,0],.45))}else o.t2=hexOf(mix(rgb(c),[255,255,255],.35));
+  S.scheme="own";S.colors=o;S.own={...o};const v=windowView();if(v!==S.view)showView(v);else draw()});
+// The nearest screen that shows a window.
+function windowView(){return S.view==="play"&&S.play!=="fataltune"||S.view==="usb"||S.view==="list"&&T.lists[S.list]?.paper&&S.list!=="prompt"?S.view:T.lists[S.list]?.paper?"list":"usb"}
+function syncOwn(){document.querySelectorAll("#own-part button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.part===ownPart));setOwnWheel(S.colors[ownPart])}
+document.querySelectorAll("#own-part button").forEach(b=>b.onclick=()=>{ownPart=b.dataset.part;syncOwn()});
 $("sw").append(...SWATCHES.map(c=>{const b=document.createElement("button");b.dataset.c=c.toLowerCase();b.style.background=c;b.setAttribute("aria-label",c);b.onclick=()=>setHl(b.dataset.c);return b}));
 const TITLES={files:"Files",database:"Database",playing:"Now playing",settings:"Settings",recording:"Recording",playlists:"Playlists",plugins:"Plugins",system:"System",radio:"FM Radio, 5th gen only",shortcuts:"Shortcuts",item:"Anything else"};
 function iconRows(){$("icons").replaceChildren(...ICONS.map(([k,ns])=>{
@@ -330,7 +384,7 @@ function iconRows(){$("icons").replaceChildren(...ICONS.map(([k,ns])=>{
   const reset=btn("Reset",()=>{S.icons[k]=S.stock[k];ns.forEach(i=>S.names[i]=T.names[i]);iconRows();draw()});show=()=>reset.hidden=S.icons[k]===S.stock[k]&&ns.every(i=>S.names[i]===T.names[i]);show();
   li.append(c,n,a);return li}))}
 const BOOTS={sky:{label:"Sky"},window:{label:"Window"},prompt:{label:"Prompt"},own:{label:"Your picture"}};
-for(const[box,view,styles]of[["lists","list",T.lists],["players","play",T.players],["usbs","usb",USB],["boots","boot",BOOTS]])$(box).append(...[...view==="boot"||view==="usb"?[]:["classic"],...Object.keys(styles)].map(id=>{const b=document.createElement("button"),n=document.createElement("span");b.dataset.style=view;b.dataset.id=id;n.textContent=styles[id]?.label||"Classic";b.append(canvas(W,H),n);b.onclick=()=>{S[view]=id;if(view==="boot")bootTools();showView(view)};return b}));
+for(const[box,view,styles]of[["lists","list",T.lists],["players","play",T.players],["usbs","usb",USB],["schemes","scheme",SCHEMES],["boots","boot",BOOTS]])$(box).append(...[...["boot","usb","scheme"].includes(view)?[]:["classic"],...Object.keys(styles)].map(id=>{const b=document.createElement("button"),n=document.createElement("span");b.dataset.style=view;b.dataset.id=id;n.textContent=styles[id]?.label||"Classic";b.append(canvas(W,H),n);b.onclick=()=>{if(view==="scheme"){setScheme(id);return}S[view]=id;if(view==="boot")bootTools();showView(view)};return b}));
 function bootTools(){
   $("boot-tools").hidden=S.boot!=="own";$("boot-pos").value=S.bootPos;for(const k of["logo","win"])$("boot-"+k).checked=S.bootOn[S.boot][k];document.querySelectorAll("#boot-size button").forEach(b=>b.setAttribute("aria-pressed",!!b.dataset.full===S.bootFull));
   $("boot-note").textContent=S.bootFull?"Uses a custom build of Rockbox 4.0, which the app puts on your iPod. Your iPod needs Rockbox 4.0 already.":"Keeps your own Rockbox and changes only its logo, a strip near the top of the screen."}
@@ -340,7 +394,7 @@ const setBoot=c=>{S.bootPic=c;S.boot="own";S.bootPos=50;bootTools();showView("bo
 $("pick-boot").onclick=()=>pick(setBoot);$("link-boot").onclick=()=>pickLink(setBoot);
 $("boot-pos").oninput=e=>{S.bootPos=+e.target.value;if(S.view==="boot")draw();else showView("boot")};
 $("mono").oninput=e=>{S.mono=+e.target.value;draw()};
-function sync(){bootTools();$("mono").value=S.mono;$("plain").hidden=!S.wall;$("photo-tools").hidden=!S.wall;$("plain-tools").hidden=!!S.wall;setWallWheel(S.color);$("zoom").value=S.zoom;$("dark").value=S.dark;iconRows();setHl(S.hl);draw(1)}
+function sync(){bootTools();syncOwn();$("mono").value=S.mono;$("plain").hidden=!S.wall;$("photo-tools").hidden=!S.wall;$("plain-tools").hidden=!!S.wall;setWallWheel(S.color);$("zoom").value=S.zoom;$("dark").value=S.dark;iconRows();setHl(S.hl);draw(1)}
 
 function bootFail(m){$("boot-err").textContent=m||"";$("boot-err").hidden=!m}
 async function putStartup(own){
@@ -357,7 +411,7 @@ async function putStartup(own){
 $("boot-save").onclick=()=>putStartup(true);$("boot-undo").onclick=()=>putStartup(false);
 
 /* ---------- presets: the whole design, kept by the app ---------- */
-const KEPT=["zoom","dark","cx","cy","color","hl","mono","list","play","usb","boot","bootOn","bootFull","bootPos","names"];
+const KEPT=["zoom","dark","cx","cy","color","hl","mono","list","play","scheme","colors","own","usb","boot","bootOn","bootFull","bootPos","names"];
 let presets=[],clean="";const asKept=new WeakMap;
 const ids=new WeakMap;let nextId=0;const idOf=c=>{if(!c)return 0;if(!ids.has(c))ids.set(c,++nextId);return ids.get(c)};
 // Tells whether anything changed since the design was last kept or opened.
@@ -369,12 +423,13 @@ function preset(){
   if(S.wall)d.wall=keep(S.wall);if(S.bootPic)d.bootPic=keep(S.bootPic);
   d.icons={};for(const[k]of ICONS)if(S.icons[k]!==S.stock[k])d.icons[k]=S.icons[k].toDataURL();
   const c=canvas(W,H);paint(c.getContext("2d"),"desk");return{thumb:c.toDataURL("image/jpeg",.85),design:d}}
+function schemeOf(d){const ok=c=>c&&COLORS.every(k=>/^#[0-9a-f]{6}$/i.test(c[k]))?Object.fromEntries(COLORS.map(k=>[k,c[k].toLowerCase()])):null,own=ok(d.own),id=Object.hasOwn(SCHEMES,d.scheme)&&(d.scheme!=="own"||own)?d.scheme:"classic";return{scheme:id,own,colors:{...id==="own"?own:SCHEMES[id].colors}}}
 async function usePreset(d){ // the file could have been edited or come from another version, so nothing in it is taken on trust
   const pic=s=>typeof s==="string"&&s.startsWith("data:image/")?toCanvas(s):null,num=(v,lo,hi,or)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):or,hex=(v,or)=>/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():or;
   if(!d||typeof d!=="object")throw Error("This preset is damaged.");
   const wall=await pic(d.wall),bootPic=await pic(d.bootPic),icons={};if(wall)asKept.set(wall,d.wall);if(bootPic)asKept.set(bootPic,d.bootPic);for(const[k]of ICONS){const c=await pic(d.icons?.[k]);icons[k]=c&&c.width===32&&c.height===32?c:S.stock[k]}
   Object.assign(S,{wall,icons,bootPic,boot:Object.hasOwn(BOOTS,d.boot)&&(d.boot!=="own"||bootPic)?d.boot:"sky",bootOn:Object.fromEntries(Object.entries(bootUsual()).map(([k,o])=>[k,{logo:(d.bootOn?.[k]?.logo??o.logo)===true,win:(d.bootOn?.[k]?.win??o.win)===true}])),bootFull:d.bootFull===true,bootPos:num(d.bootPos,0,100,50),zoom:num(d.zoom,100,400,100),dark:num(d.dark,0,80,0),cx:num(d.cx,0,1,.5),cy:num(d.cy,0,1,.5),mono:num(d.mono,0,100,0),color:hex(d.color,"#008080"),hl:hex(d.hl,"#000080"),
-    list:Object.hasOwn(T.lists,d.list)?d.list:"classic",play:Object.hasOwn(T.players,d.play)?d.play:"classic",usb:Object.hasOwn(USB,d.usb)?d.usb:"plug",names:T.names.map((n,i)=>typeof d.names?.[i]==="string"?d.names[i].slice(0,20):n)});
+    list:Object.hasOwn(T.lists,d.list)?d.list:"classic",play:Object.hasOwn(T.players,d.play)?d.play:"classic",usb:Object.hasOwn(USB,d.usb)?d.usb:"plug",...schemeOf(d),names:T.names.map((n,i)=>typeof d.names?.[i]==="string"?d.names[i].slice(0,20):n)});
   sync();clean=mark()}
 function preFail(m){$("pre-err").textContent=m||"";$("pre-err").hidden=!m}
 async function preWork(msg,fn){if(busy)return;busy=true;preFail();say(msg);refresh();$("pre-save").disabled=true;let end="Ready";try{end=await fn()||end}catch(e){preFail(e.message||String(e))}busy=false;$("pre-save").disabled=false;refresh();say(end)}
@@ -404,21 +459,61 @@ function refresh(){
 async function loadThemes(){
   const keep=$("over").value;info={all:[],ours:[]};$("over").replaceChildren();
   if(dev())info=await Host.themes(dev());
-  info.ours.forEach(t=>$("over").add(new Option(t,t)));if(info.ours.includes(keep))$("over").value=keep;refresh()}
+  info.ours.forEach(t=>$("over").add(new Option(t,t)));if(info.ours.includes(keep))$("over").value=keep;refresh();showThemes()}
 async function work(msg,fn){busy=true;fail();say(msg);refresh();let end="Ready";try{end=await fn()||end}catch(e){fail(e.message||String(e));end="Ready"}busy=false;refresh();say(end)}
 async function found(list){
-  const was=dev();devices=list;$("dev").replaceChildren(...list.map(d=>new Option(d.label,d.id)));if(list.some(d=>d.id===was))$("dev").value=was;$("dev-row").hidden=!list.length;
+  const was=dev();devices=list;thumbsOf.clear();$("dev").replaceChildren(...list.map(d=>new Option(d.label,d.id)));if(list.some(d=>d.id===was))$("dev").value=was;$("dev-row").hidden=!list.length;
   $("dev-state").textContent=list.length?"Rockbox found.":Host.none;await loadThemes()}
 $("find").textContent=Host.findLabel;
 $("find").onclick=()=>work("Looking for the iPod…",async()=>{const l=await Host.find();if(l)await found(l);return dev()?"iPod found":"No iPod found"});
 if(Host.pick){$("folder").hidden=false;$("folder").onclick=()=>work("Waiting for you to choose…",async()=>{const l=await Host.pick();if(l)await found(l);return l?"iPod found":"No folder chosen"})}
-$("dev").onchange=()=>work("Reading themes…",loadThemes);
+$("dev").onchange=()=>{thumbsOf.clear();work("Reading themes…",loadThemes)};
 document.querySelectorAll("[name=mode]").forEach(r=>r.onchange=()=>{fail();refresh()});
 $("over").onchange=refresh;
-$("load").onclick=()=>work("Opening…",async()=>{
-  const id=$("over").value;if(await ask("Open theme",`Open "${id}"? What you have in the editor now will be replaced.`,[["Cancel",""],["Open","y"]])!=="y")return;
-  const raw=await Host.read(dev(),id),f={};for(const k in raw)f[k]=b64bytes(raw[k]);
-  const whole=open(f);clean=mark();return whole?`Opened ${id}`:`Opened the pictures of ${id}. Its names and color were changed by hand, so check those.`});
+const openTheme=id=>work("Opening…",async()=>{
+  if(await ask("Open theme",`Open "${id}"? What you have in the editor now will be replaced.`,[["Cancel",""],["Open","y"]])!=="y")return;
+  const whole=open(await themeFiles(id));clean=mark();return whole?`Opened ${id}`:`Opened the pictures of ${id}. Its names and color were changed by hand, so check those.`});
+$("load").onclick=()=>openTheme($("over").value);
+async function themeFiles(id){const raw=await Host.read(dev(),id),f={};for(const k in raw)f[k]=b64bytes(raw[k]);return f}
+
+/* ---------- the themes on the iPod ---------- */
+const thumbsOf=new Map;let thumbRun=0;
+const small=(t,label,fn)=>{const b=document.createElement("button");b.className="del";b.textContent=t;b.setAttribute("aria-label",label);b.onclick=fn;return b};
+function showThemes(){
+  $("themes").hidden=!info.ours.length;
+  $("theme-list").replaceChildren(...info.ours.map(id=>{
+    const li=document.createElement("li"),b=document.createElement("button"),im=document.createElement("img"),n=document.createElement("span"),row=document.createElement("div");
+    im.alt="";im.dataset.theme=id;if(thumbsOf.has(id))im.src=thumbsOf.get(id);n.className="name";n.textContent=n.title=id;b.setAttribute("aria-label","Open "+id);b.append(im,n);b.onclick=()=>{if(!busy)openTheme(id)};
+    if(id===info.used){const u=document.createElement("span");u.className="used";u.textContent="In use";b.append(u)}
+    row.className="acts";row.append(small("Rename","Rename "+id,()=>renameTheme(id)),small("Copy","Copy "+id,()=>copyTheme(id)),small("Delete","Delete "+id,()=>dropTheme(id)));li.append(b,row);return li}));
+  drawThumbs()}
+// Reads the themes one by one, and only while they can be seen: over USB each takes a moment.
+async function drawThumbs(){
+  const run=++thumbRun,d=dev();if($("p-save").hidden)return;
+  for(const id of info.ours){if(thumbsOf.has(id))continue;
+    try{const f=await themeFiles(id);if(run!==thumbRun||d!==dev())return;thumbsOf.set(id,themeThumb(f))}catch{if(run!==thumbRun)return;continue}
+    const im=[...document.querySelectorAll("#theme-list img")].find(i=>i.dataset.theme===id);if(im)im.src=thumbsOf.get(id)}}
+// Paints a saved theme's desktop without touching the design in the editor.
+function themeThumb(files){
+  const was={...S},wall=wallC,c=canvas(W,H);
+  try{Object.assign(S,readTheme(files).d);wallC=wallCanvas();paint(c.getContext("2d"),"desk")}finally{Object.assign(S,was);wallC=wall}
+  return c.toDataURL("image/jpeg",.85)}
+// Asks for a name until it is one that works, or gives "" when the user changes their mind.
+function askName(title,go,name){return new Promise(done=>{
+  $("nm-t").textContent=title;$("nm-go").textContent=go;$("nm").value=name;$("nm-err").hidden=true;
+  $("nm-form").onsubmit=e=>{e.preventDefault();const v=$("nm").value.trim(),p=themeProblem(v)||(info.all.some(t=>t.toLowerCase()===v.toLowerCase())?`There is already a theme called "${v}" on this iPod.`:"");
+    if(p){$("nm-err").textContent=p;$("nm-err").hidden=false}else $("nm-dlg").close(v)};
+  $("nm-dlg").returnValue="";$("nm-dlg").onclose=()=>done($("nm-dlg").returnValue);$("nm-no").onclick=()=>$("nm-dlg").close("");$("nm-dlg").showModal();$("nm").select()})}
+const freeName=id=>{for(let n=2;;n++){const v=`${id.slice(0,20)} ${n}`;if(!info.all.some(t=>t.toLowerCase()===v.toLowerCase()))return v}};
+const inUse=id=>id===info.used?"\n\nYour iPod is using this theme now. Choose another one on the iPod afterwards, in Settings > Theme Settings > Browse Theme Files.":"";
+// Changes themes, then shows what is on the iPod now, also when something went wrong halfway.
+const change=(msg,fn)=>{if(!busy)work(msg,async()=>{try{return await fn()}finally{await loadThemes()}})};
+const renameTheme=id=>change("Renaming…",async()=>{const to=await askName(`Rename "${id}"`,"Rename",id);if(!to)return;
+  if(inUse(id)&&await ask("Rename theme",`Rename "${id}" to "${to}"?${inUse(id).replace("another one","it again under its new name")}`,[["Cancel",""],["Rename","y"]])!=="y")return;
+  await Host.renameTheme(dev(),id,to);if(thumbsOf.has(id))thumbsOf.set(to,thumbsOf.get(id));thumbsOf.delete(id);return`Renamed to ${to}`});
+const copyTheme=id=>change("Copying…",async()=>{const to=await askName(`Copy "${id}"`,"Copy",freeName(id));if(!to)return;await Host.copyTheme(dev(),id,to);if(thumbsOf.has(id))thumbsOf.set(to,thumbsOf.get(id));return`Copied to ${to}`});
+const dropTheme=id=>change("Deleting…",async()=>{if(await ask("Delete theme",`Delete "${id}" from your iPod?\n\nA copy is kept in ${Host.backups}.${inUse(id)}`,[["Cancel",""],["Delete","y"]])!=="y")return;await Host.dropTheme(dev(),id);thumbsOf.delete(id);return`Deleted ${id}`});
+
 function ready(){const i=S.names.findIndex(n=>nameProblem(n));if(i>=0){tab("t-icons");document.querySelectorAll("#icons input")[i].focus();say("Fix the icon name marked in red");return false}return true}
 async function chosen(){
   const over=mode()==="over",id=over?$("over").value:$("name").value.trim();
@@ -430,7 +525,7 @@ $("save").onclick=()=>{if(ready())work("Saving…",async()=>{
   if(!over&&info.all.some(t=>t.toLowerCase()===id.toLowerCase()))throw Error(`There is already a theme called "${id}" on this iPod. Choose another name, or use Overwrite a theme.`);
   if(over&&!info.ours.includes(id))throw Error(`"${id}" is no longer on this iPod.`);
   if(over&&await ask("Overwrite theme",`Replace "${id}" with this design?\n\nA copy of the old one is kept in ${Host.backups}.`,[["Cancel",""],["Overwrite","y"]])!=="y")return;
-  say(`Saving ${id}…`);await Host.save(dev(),id,over,enc(build(id)));await loadThemes();
+  say(`Saving ${id}…`);await Host.save(dev(),id,over,enc(build(id)));thumbsOf.delete(id);await loadThemes();
   await ask("Saved",`"${id}" is on your iPod.\n\n${Host.eject}\n\nOn the iPod, choose it in Settings > Theme Settings > Browse Theme Files.`,[["OK","ok"]]);return`Saved ${id}`})};
 $("zip").onclick=()=>{if(ready())work("Saving…",async()=>{const{id}=await chosen(),where=await Host.zip(id+"-theme.zip",bytesB64(zip(build(id))));return where?"Saved to "+where:"Not saved"})};
 
@@ -439,10 +534,8 @@ $("zip").onclick=()=>{if(ready())work("Saving…",async()=>{const{id}=await chos
   for(const k in T.pv)S.pv[k]=await im(T.pv[k]);
   for(const[k]of ICONS)S.icons[k]=S.stock[k]=readBmp(b64bytes(T.img["icon-"+k]));
   S.boots={};for(const k in T.boot)S.boots[k]=await im(T.boot[k]);
-  for(const k in T.lists){S.lists[k]={};for(const i in T.lists[k].img)S.lists[k][i]=readBmp(b64bytes(T.lists[k].img[i]))}S.lists.light=S.lists.largeprint["row-note"];
-  for(const k in T.players){const m=T.players[k],p=S.players[k]={};for(const i in m.img)p[i]=readBmp(b64bytes(m.img[i]));p.cover=shrink(S.pv.cover,0,0,136,136,m.art[2],m.art[3])}
+  S.covers.classic=shrink(S.pv.cover,0,0,136,136,45,45);for(const k in T.players)S.covers[k]=shrink(S.pv.cover,0,0,136,136,T.players[k].art[2],T.players[k].art[3]);
   S.usbs={};for(const k in T.usb)S.usbs[k]=readBmp(b64bytes(T.usb[k]));
-  S.players.base={};for(const k of["state","shuffle","repeat","heart"])S.players.base[k]=readBmp(b64bytes(T.img[k]));
   tab("t-wall");sync();refresh();clean=mark();showPresets().catch(e=>preFail(e.message));
   if(Host.auto)$("find").click();
 })();

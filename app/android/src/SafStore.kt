@@ -62,6 +62,10 @@ class SafStore(private val resolver: ContentResolver, private val tree: Uri) : S
         out.use { it.write(data) }
     }
 
+    override fun delete(path: String) {
+        if (!DocumentsContract.deleteDocument(resolver, uri("$rockbox/$path"))) throw IOException("Couldn't delete $path")
+    }
+
     // Android can't rename over a file, so the old one goes just before. The new one is complete by then.
     override fun replace(old: String, fresh: String) {
         if (has(old)) DocumentsContract.deleteDocument(resolver, uri("$rockbox/$old"))

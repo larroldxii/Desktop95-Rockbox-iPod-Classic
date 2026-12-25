@@ -103,6 +103,18 @@ fn api(method: &str, body: &[u8]) -> Result<Value, store::Error> {
             store::save_theme(&store::rockbox(&q.dev)?, &platform::user_folder(platform::Folder::Documents), &q)?;
             return Ok(json!(true));
         }
+        "copy-theme" => {
+            store::copy_theme(&store::rockbox(&q.dev)?, &q.theme, &q.name)?;
+            return Ok(json!(true));
+        }
+        "rename-theme" => {
+            store::rename_theme(&store::rockbox(&q.dev)?, &q.theme, &q.name)?;
+            return Ok(json!(true));
+        }
+        "drop-theme" => {
+            store::delete_theme(&store::rockbox(&q.dev)?, &platform::user_folder(platform::Folder::Documents), &q.theme)?;
+            return Ok(json!(true));
+        }
         "zip" => serde_json::to_value(store::save_zip(&platform::user_folder(platform::Folder::Downloads), &q.name, &q.data)?),
         "startup" => serde_json::to_value(startup::read(&store::rockbox(&q.dev)?)?),
         "keep-startup" => {

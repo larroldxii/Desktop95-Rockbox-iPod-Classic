@@ -49,6 +49,8 @@ pub struct Themes {
     pub all: BTreeSet<String>,
     /// Themes made from Desktop95. Only those can be opened or overwritten.
     pub ours: BTreeSet<String>,
+    /// The one the iPod had on when it was last switched off or connected.
+    pub used: Option<String>,
 }
 
 #[derive(Debug)]
@@ -124,7 +126,7 @@ fn theme_file(name: &str) -> Option<(&str, String)> {
 }
 
 pub fn list_themes(rb: &Path) -> Result<Themes, Error> {
-    let mut out = Themes { all: BTreeSet::new(), ours: BTreeSet::new() };
+    let mut out = Themes { all: BTreeSet::new(), ours: BTreeSet::new(), used: used_theme(rb) };
     for dir in ["themes", "wps"] {
         for name in names(&rb.join(dir))?.iter().filter(|n| !n.starts_with('.')) {
             let stem = match theme_file(name) {
@@ -140,6 +142,12 @@ pub fn list_themes(rb: &Path) -> Result<Themes, Error> {
         }
     }
     Ok(out)
+}
+
+fn used_theme(rb: &Path) -> Option<String> {
+    let settings = String::from_utf8_lossy(&fs::read(rb.join("config.cfg")).ok()?).into_owned();
+    let path = settings.lines().find_map(|l| l.strip_prefix("sbs:"))?.trim().to_owned();
+    path.strip_prefix("/.rockbox/wps/")?.strip_suffix(".sbs").map(str::to_owned)
 }
 
 pub fn read_theme(rb: &Path, theme: &str) -> Result<BTreeMap<String, Bytes>, Error> {
@@ -202,6 +210,69 @@ pub fn save_theme(rb: &Path, documents: &Path, q: &Request) -> Result<(), Error>
     Ok(())
 }
 
+/// Copies a theme to a name that isn't in use yet.
+pub fn copy_theme(rb: &Path, from: &str, to: &str) -> Result<(), Error> {
+    if !is_ours(rb, from) {
+        return told("This theme wasn't made from Desktop95, so the app leaves it alone.");
+    }
+    if !valid_name(to) {
+        return told("That theme name can't be used.");
+    }
+    if list_themes(rb)?.all.iter().any(|n| n.eq_ignore_ascii_case(to)) {
+        return told("There is already a theme with that name on this iPod.");
+    }
+    let place = |name: &str| format!("/.rockbox/wps/{name}.");
+    let cfg = String::from_utf8_lossy(&fs::read(rb.join(format!("themes/{from}.cfg")))?).replace(&place(from), &place(to));
+    if !cfg.contains(&format!("{}sbs", place(to))) || !cfg.contains(&format!("{}wps", place(to))) {
+        return told("This theme's settings file was changed by hand, so the app can't copy or rename it. Open it and save it as a new theme.");
+    }
+    let copy = || -> io::Result<()> {
+        for path in theme_files(rb, from)? {
+            write_file(&rb.join(path.replacen(&format!("wps/{from}"), &format!("wps/{to}"), 1)), &fs::read(rb.join(&path))?)?;
+        }
+        // Last, so a half-copied theme never shows up in the iPod's list.
+        write_file(&rb.join(format!("themes/{to}.cfg")), cfg.as_bytes())
+    };
+    copy().map_err(|e| {
+        let _ = remove_files(rb, to);
+        e.into()
+    })
+}
+
+/// The old name goes only when everything is there under the new one.
+pub fn rename_theme(rb: &Path, from: &str, to: &str) -> Result<(), Error> {
+    copy_theme(rb, from, to)?;
+    Ok(remove_files(rb, from)?)
+}
+
+/// Keeps a backup first, the same as before overwriting.
+pub fn delete_theme(rb: &Path, documents: &Path, theme: &str) -> Result<(), Error> {
+    if !is_ours(rb, theme) {
+        return told("This theme wasn't made from Desktop95, so it won't be deleted.");
+    }
+    backup(rb, documents, theme)
+        .map_err(|e| Error::Told(format!("The theme couldn't be backed up, so it wasn't deleted. ({e})")))?;
+    Ok(remove_files(rb, theme)?)
+}
+
+/// A theme's skins and pictures, without its .cfg.
+fn theme_files(rb: &Path, theme: &str) -> io::Result<Vec<String>> {
+    let pictures = rb.join("wps").join(theme);
+    let mut files = vec![format!("wps/{theme}.sbs"), format!("wps/{theme}.wps")];
+    files.extend(names(&pictures)?.into_iter().filter(|n| pictures.join(n).is_file()).map(|n| format!("wps/{theme}/{n}")));
+    Ok(files)
+}
+
+fn remove_files(rb: &Path, theme: &str) -> io::Result<()> {
+    let gone = |r: io::Result<()>| r.or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
+    gone(fs::remove_file(rb.join(format!("themes/{theme}.cfg"))))?;
+    for path in theme_files(rb, theme)? {
+        gone(fs::remove_file(rb.join(path)))?;
+    }
+    let _ = fs::remove_dir(rb.join("wps").join(theme)); // only goes if it is empty
+    Ok(())
+}
+
 pub fn write_file(path: &Path, data: &[u8]) -> io::Result<()> {
     if fs::read(path).is_ok_and(|old| old == data) {
         return Ok(());
@@ -215,9 +286,7 @@ pub fn write_file(path: &Path, data: &[u8]) -> io::Result<()> {
 }
 
 fn backup(rb: &Path, documents: &Path, theme: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let mut files = vec![format!("themes/{theme}.cfg"), format!("wps/{theme}.sbs"), format!("wps/{theme}.wps")];
-    let pictures = rb.join("wps").join(theme);
-    files.extend(names(&pictures)?.into_iter().filter(|n| pictures.join(n).is_file()).map(|n| format!("wps/{theme}/{n}")));
+    let files = [vec![format!("themes/{theme}.cfg")], theme_files(rb, theme)?].concat();
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for f in files {
         zip.start_file(format!(".rockbox/{f}"), zip::write::SimpleFileOptions::default())?;
@@ -317,6 +386,36 @@ mod tests {
         let mut zip = zip::ZipArchive::new(fs::File::open(dir.join(&kept[0])).unwrap()).unwrap();
         assert_eq!(zip.len(), 5);
         assert_eq!(io::read_to_string(zip.by_name(".rockbox/themes/Old.cfg").unwrap()).unwrap(), "old");
+    }
+
+    #[test]
+    fn themes_are_copied_renamed_and_deleted() {
+        let (rb, docs) = setup("manage");
+        let cfg = |n: &str| format!("# {n}\nwps: /.rockbox/wps/{n}.wps\nsbs: /.rockbox/wps/{n}.sbs\n");
+        assert!(copy_theme(&rb, "Old", "New").is_err()); // its .cfg says nothing about its skins
+        assert!(!rb.join("wps/New.sbs").exists());
+        fs::write(rb.join("themes/Old.cfg"), cfg("Old")).unwrap();
+        for (from, to) in [("other", "New"), ("Old", "../New"), ("Old", "OLD"), ("Old", "Other"), ("Gone", "New")] {
+            assert!(copy_theme(&rb, from, to).is_err(), "{from} to {to}");
+        }
+        copy_theme(&rb, "Old", "New").unwrap();
+        assert!(is_ours(&rb, "Old") && is_ours(&rb, "New"));
+        let text = fs::read_to_string(rb.join("themes/New.cfg")).unwrap();
+        assert!(text.contains("wps/New.wps") && text.contains("wps/New.sbs") && !text.contains("wps/Old"));
+        fs::write(rb.join("config.cfg"), "volume: -4\r\nsbs: /.rockbox/wps/New.sbs\r\n").unwrap();
+        assert_eq!(list_themes(&rb).unwrap().used.as_deref(), Some("New"));
+
+        rename_theme(&rb, "New", "Newer").unwrap();
+        assert!(is_ours(&rb, "Newer") && !rb.join("wps/New").exists() && !rb.join("wps/New.sbs").exists() && !rb.join("themes/New.cfg").exists());
+
+        assert!(delete_theme(&rb, &docs, "other").is_err() && rb.join("themes/other.cfg").exists());
+        delete_theme(&rb, &docs, "Newer").unwrap();
+        assert_eq!(list_themes(&rb).unwrap().all.into_iter().collect::<Vec<_>>(), ["Old", "other"]);
+        assert_eq!(names(&docs.join("Desktop95/Backups")).unwrap().len(), 1);
+
+        fs::remove_dir_all(&docs).unwrap();
+        fs::write(&docs, b"a file where the folder should be").unwrap();
+        assert!(delete_theme(&rb, &docs, "Old").is_err() && is_ours(&rb, "Old"));
     }
 
     #[test]

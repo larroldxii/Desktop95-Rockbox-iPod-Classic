@@ -44,7 +44,10 @@
       <h2 class="next">CD Player style</h2><p class="hint">The screen you see while a song plays.</p><div id="players" class="styles" role="group" aria-label="CD Player style"></div>
       <h2 class="next">USB picture</h2><p class="hint">What the iPod shows while it is connected to your PC.</p><div id="usbs" class="styles" role="group" aria-label="USB picture"></div></div>
     <div class="panel" role="tabpanel" id="p-color" aria-labelledby="t-color" hidden>
-      <h2>Monochrome</h2><p class="hint">Fades the whole theme from full color to black and white.</p>
+      <h2>Color scheme</h2><p class="hint">The windows, title bars and taskbar.</p><div id="schemes" class="styles" role="group" aria-label="Color scheme"></div>
+      <h3>Your own colors</h3><div class="seg wide" id="own-part" role="group" aria-label="Part to color"><button data-part="face" aria-pressed="true">Windows</button><button data-part="t1" aria-pressed="false">Title bars</button></div>
+      <div class="pick" id="own-tools" role="group" aria-label="Color"></div><p class="warn" id="t-warn" hidden>White titles will be hard to read on this color. Try a darker one.</p>
+      <h2 class="next">Monochrome</h2><p class="hint">Fades the whole theme from full color to black and white.</p>
       <label class="s"><span class="vals"><span>Amount</span><output id="mono-out" for="mono">Off</output></span><input type="range" id="mono" min="0" max="100" value="0"></label>
       <p class="hint" id="art-note" hidden>Album covers keep their colors, because the iPod draws them itself.</p>
       <h2 class="next">Highlight</h2><p class="hint">The bar behind the selected item.</p><div id="sw" class="sw" role="group" aria-label="Highlight colors"></div>
@@ -55,7 +58,7 @@
       <form id="pre-form" class="line" autocomplete="off"><label class="f">Name <input type="text" id="pre-name" maxlength="24" spellcheck="false" placeholder="Night Hills"></label><button class="b go" id="pre-save">Save preset</button></form>
       <p id="pre-err" class="err" role="alert" hidden></p>
       <p class="hint" id="pre-none">No presets yet.</p>
-      <ul id="presets" class="styles"></ul>
+      <ul id="presets" class="styles cards"></ul>
     </div>
     <div class="panel" role="tabpanel" id="p-save" aria-labelledby="t-save" hidden>
       <h2>iPod</h2>
@@ -70,6 +73,7 @@
       </fieldset>
       <p id="err" class="err" role="alert" hidden></p>
       <div class="row wide"><button class="b" id="zip">Save as zip</button><button class="b go" id="save" disabled>Save to iPod</button></div>
+      <div id="themes" hidden><h2 class="next">Themes on this iPod</h2><p class="hint">Only themes made with Desktop95 are listed. Click one to open it.</p><ul id="theme-list" class="styles cards"></ul></div>
     </div>
   </section>
 </main>
@@ -79,6 +83,8 @@
   <label class="f">Image link <input type="text" id="link-url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://"></label>
   <p id="link-err" class="err" role="alert" hidden></p>
   <div class="row end"><button type="button" class="b" id="link-no">Cancel</button><button class="b go" id="link-go">Use picture</button></div></form></dialog>
+<dialog id="nm-dlg" aria-labelledby="nm-t"><form id="nm-form" autocomplete="off"><h2 id="nm-t"></h2><label class="f">Name <input type="text" id="nm" maxlength="24" spellcheck="false"></label>
+  <p id="nm-err" class="err" role="alert" hidden></p><div class="row end"><button type="button" class="b" id="nm-no">Cancel</button><button class="b go" id="nm-go"></button></div></form></dialog>
 <input type="file" id="file" accept="image/*" hidden>
 <script src="template.js"></script><script src="host.js"></script><script src="app.js"></script>
 </body></html>

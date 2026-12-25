@@ -1,9 +1,15 @@
-"""Turns the Desktop95 theme build into the template the app edits. usage: gen.py <theme out/.rockbox> <rockbox source> <lists folder> <players folder> <startup folder>"""
+"""Turns the Desktop95 theme build into the template the app edits. The theme, lists and players must have been built with D95_ROLES=1,
+which gives every part a color scheme can change a stand-in color. usage: gen.py <theme out-roles/.rockbox> <rockbox source> <lists folder> <players folder> <startup folder>"""
 import sys,os,re,json,base64
 rb,src,lists,players,startup=sys.argv[1:6]; NAME="Desktop95"
 rd=lambda p:open(os.path.join(rb,p),encoding="utf-8").read()
 names=["Files","Database","Resume","Playing","Settings","Recording","Playlists","Plugins","System","Shortcuts","FM Radio"]
+PARTS="FACE LIGHT HI SHADE EDGE INK PAPER DIM T1 ACC TIME OFF".split()   # in the order of PARTS in theme/build.py
+def parts(t):
+    for i,k in enumerate(PARTS): t=t.replace("CA%02X00"%(i+1),"{{%s}}"%k)
+    return t
 def token(t):
+    t=parts(t)
     for i,n in enumerate(names):
         t=re.sub(rf"(?<=[|<]){n}(?=[|>])",f"{{{{N{i}}}}}",t); t=t.replace(f"%ac{n}\n",f"%ac{{{{N{i}}}}}\n")
     return t.replace("000080","{{HL}}")
@@ -33,26 +39,29 @@ def bdf(name,last):
         elif bits is not None: bits.append(p[0])
     return {"ascent":asc,"glyphs":g}
 # list styles: each has its own .sbs, pictures and fonts, and a description the preview draws from
-styles=json.load(open(os.path.join(lists,"lists.json"))); fonts={"15-Adobe-Helvetica":bdf("15-Adobe-Helvetica",255),"08-Schumacher-Clean":bdf("08-Schumacher-Clean",126)}; files={}
+styles=json.loads(parts(open(os.path.join(lists,"lists-roles.json")).read())); fonts={"15-Adobe-Helvetica":bdf("15-Adobe-Helvetica",255),"08-Schumacher-Clean":bdf("08-Schumacher-Clean",126)}; files={}
 for k,m in styles.items():
-    m["sbs"]=token(m["sbs"]); d=os.path.join(lists,"out/wps",k)
+    m["sbs"]=token(m["sbs"]); d=os.path.join(lists,"out-roles/wps",k)
     m["img"]={f[:-4]:base64.b64encode(open(os.path.join(d,f),"rb").read()).decode() for f in sorted(os.listdir(d)) if f[:-4] not in img and f!="usb.bmp" and not f.startswith("sel-")}
     for f in m["fonts"]:
-        fonts.setdefault(f,bdf(f,126)); files[f]=base64.b64encode(open(os.path.join(lists,"out/fonts",f+".fnt"),"rb").read()).decode()
+        fonts.setdefault(f,bdf(f,126)); files[f]=base64.b64encode(open(os.path.join(lists,"out-roles/fonts",f+".fnt"),"rb").read()).decode()
 # CD Player styles, the same way: a .wps, pictures and fonts, and what the preview draws
-play=json.load(open(os.path.join(players,"players.json")))
+play=json.loads(parts(open(os.path.join(players,"players-roles.json")).read()))
 for k,m in play.items():
-    d=os.path.join(players,"out/wps",k); own=m["fill"] and m["fill"][0]   # the editor draws the progress blocks in the highlight color
+    d=os.path.join(players,"out-roles/wps",k); own=m["fill"] and m["fill"][0]   # the editor draws the progress blocks in the highlight color
     m["img"]={f[:-4]:base64.b64encode(open(os.path.join(d,f),"rb").read()).decode() for f in sorted(os.listdir(d)) if f[:-4] not in img and f!="usb.bmp" and f[:-4]!=own}
     for f in m["fonts"]:
-        fonts.setdefault(f,bdf(f,126)); files[f]=base64.b64encode(open(os.path.join(players,"out/fonts",f+".fnt"),"rb").read()).decode()
-# parts of the iPod screen that never change, cut from simulator screenshots, for the preview
+        fonts.setdefault(f,bdf(f,126)); files[f]=base64.b64encode(open(os.path.join(players,"out-roles/fonts",f+".fnt"),"rb").read()).decode()
+# example album covers, cut from simulator screenshots, for the preview
 import subprocess
 def cut(png,geo): return base64.b64encode(subprocess.run(["convert",os.path.join(os.path.dirname(os.path.abspath(__file__)),png),"-crop",geo,"+repage","png:-"],capture_output=True,check=True).stdout).decode()
-pv={"bar":cut("d1.png","320x24+0+216"),"playbar":cut("d3.png","320x24+0+216"),"song":cut("pv-song.png","320x24+0+0"),"art":cut("pv-art.png","78x78+0+0"),"playbar1":cut("pv-player.png","320x24+3+219"),"cover":cut("pv-cover.png","136x136+19+23"),"window":cut("d3.png","226x174+47+23")}
+pv={"art":cut("pv-art.png","78x78+0+0"),"cover":cut("pv-cover.png","136x136+19+23")}
+# where the pieces of the taskbar and the classic CD Player go, for the preview
+frame=lambda t,names:[[n,int(x),int(y)] for x,y,n in re.findall(r"%V\((\d+),(\d+),\d+,\d+,-\)\n%xd\(((?:"+names+r")-\d+)\)",t)]
+frames={"bar":frame(sbs,"bar"),"window":frame(wps,"window"),"playerbar":frame(wps,"playerbar")}
 boot={k:base64.b64encode(open(os.path.join(startup,"out",k+".png"),"rb").read()).decode() for k in sorted(f[:-4] for f in os.listdir(os.path.join(startup,"out")))}
 # where the picture is in the full-screen Rockbox builds (rockbox/build.sh)
 full=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/startup/offsets.json")))
-json.dump({"pv":pv,"boot":boot,"full":full,"sbs":sbs,"wps":wps,"cfg":cfg,"img":img,"usb":usb,"extra":extra,"fonts":fonts,"fontFiles":files,"lists":styles,"players":play,"names":names},open("/tmp/t.json","w"))
+json.dump({"pv":pv,"parts":PARTS,"frames":frames,"boot":boot,"full":full,"sbs":sbs,"wps":wps,"cfg":cfg,"img":img,"usb":usb,"extra":extra,"fonts":fonts,"fontFiles":files,"lists":styles,"players":play,"names":names},open("/tmp/t.json","w"))
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"core/template.js"),"w").write("window.TEMPLATE="+open("/tmp/t.json").read()+";\n")
 print(len(img),list(styles),list(play),{k:len(v) for k,v in files.items()})

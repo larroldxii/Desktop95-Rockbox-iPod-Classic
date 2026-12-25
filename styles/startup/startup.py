@@ -1,8 +1,8 @@
 """Startup pictures for Rockbox: 320x98, the size of its own logo, and 320x240 (-full) for the custom build. usage: startup.py <rockbox source>  (after theme/build.py)"""
-import os,sys,random
+import os,sys,random,types
 from PIL import Image,ImageDraw,ImageFont,BdfFontFile,ImageFilter
 SRC=sys.argv[1]; H=os.path.dirname(os.path.abspath(__file__)); BUILD=os.path.join(H,"../../theme/build.py")
-code=open(BUILD).read(); ns={"Image":Image,"ImageDraw":ImageDraw}
+code=open(BUILD).read(); ns={"Image":Image,"ImageDraw":ImageDraw,"os":types.SimpleNamespace(environ={})}   # without D95_ROLES: no color scheme here
 exec(code[code.index("TEAL="):code.index("# fonts:")],ns); exec(code[code.index("def raised"):code.index("# (icon, label")],ns)
 raised,sunken,cd=[ns[k] for k in("raised","sunken","cd")]; TEAL,G,WH,DK,BK,NAVY=[ns[k] for k in("TEAL","G","WH","DK","BK","NAVY")]
 OUT=os.path.join(H,"out"); os.makedirs(OUT,exist_ok=True); W,HT,FULL=320,98,240

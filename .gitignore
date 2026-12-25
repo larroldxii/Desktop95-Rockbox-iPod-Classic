@@ -1,8 +1,11 @@
 target/
 out/
+out-roles/
 __pycache__/
 lists.json
+lists-roles.json
 players.json
+players-roles.json
 *.jks
 *.keystore
 *.apk
