@@ -1,5 +1,5 @@
 "use strict";
-const T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
+const VERSION="2.2.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
 // The icon keys match icon-*.bmp; n = positions in T.names used for the label under it.
 const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["radio",[10]],["item",[]]];
 const SWATCHES=["#000080","#800000","#C04000","#806000","#006000","#006868","#0050A0","#4B0082","#800060","#404040","#000000","#A01040"];
@@ -512,12 +512,34 @@ async function showPresets(){
       await usePreset((await Host.preset(name)).design);$("pre-name").value=name;return"Opened "+name});
     x.className="del";x.textContent="Delete";x.setAttribute("aria-label","Delete "+name);
     x.onclick=()=>preWork("Deleting…",async()=>{if(await ask("Delete preset",`Delete "${name}"? This can't be undone. Themes on your iPod stay.`,[["Cancel",""],["Delete","y"]])!=="y")return;await Host.dropPreset(name);await showPresets();return"Deleted "+name});
-    li.append(b,x);return li}))}
+    const row=document.createElement("div");row.className="acts";row.append(small("Share","Share "+name,()=>shareDesign(name)),x);li.append(b,row);return li}))}
+/* A design as one file, so somebody else can open it in their app. */
+const shareDesign=name=>preWork("Saving…",async()=>{
+  const{thumb,design}=await Host.preset(name),where=await Host.file(name+".desktop95",bytesB64(text(JSON.stringify({app:"Desktop95",name,thumb,design}))));
+  return where?"Saved to "+where:"Not saved"});
+function designFail(m){$("design-err").textContent=m||"";$("design-err").hidden=!m}
+$("design-open").onclick=()=>{designFail();$("design-file").value="";$("design-file").click()};
+$("design-file").onchange=async()=>{const f=$("design-file").files[0];if(!f||busy)return;busy=true;refresh();say("Opening…");let end="Ready";
+  try{
+    if(f.size>60<<20)throw Error("That file is too big to be a design.");
+    let o;try{o=JSON.parse(await f.text())}catch{}if(o?.app!=="Desktop95"||typeof o.design!=="object")throw Error("That isn't a Desktop95 design. Its name should end in .desktop95.");
+    const name=typeof o.name==="string"&&!themeProblem(o.name)&&o.name.length<=24?o.name:"Shared design";
+    if(mark()===clean||await ask("Open design",`Open "${name}"? What you have in the editor now isn't kept in a preset and will be replaced.`,[["Cancel",""],["Open","y"]])==="y"){
+      await usePreset(o.design);clean="";$("pre-name").value=name;end=`Opened ${name}. Save it as a preset to keep it.`}
+  }catch(e){designFail(e.message||String(e))}busy=false;refresh();say(end)};
 $("pre-form").onsubmit=e=>{e.preventDefault();preWork("Saving…",async()=>{
   let name=$("pre-name").value.trim();const p=themeProblem(name,"preset");if(p)throw Error(p);
   const old=presets.find(o=>o.name.toLowerCase()===name.toLowerCase());
   if(old){name=old.name;if(await ask("Replace preset",`Replace "${name}" with the design you have now?`,[["Cancel",""],["Replace","y"]])!=="y")return}
   await Host.keepPreset(name,preset());clean=mark();await showPresets();return"Saved preset "+name})};
+
+/* ---------- new versions ---------- */
+const newer=(a,b)=>{const[x,y]=[a,b].map(v=>v.split(".").map(Number));for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i];return false};
+// Asks GitHub once, when the app starts. Without internet nothing happens.
+async function lookForNews(){try{
+  const tag=JSON.parse(new TextDecoder().decode(b64bytes(await Host.fetch("https://api.github.com/repos/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest")))).tag_name,v=/^v(\d+\.\d+\.\d+)$/.exec(tag)?.[1];
+  if(v&&newer(v,VERSION)){$("news-t").textContent="Desktop95 "+v;$("news").hidden=false}}catch{}}
+$("news-go").onclick=()=>{Host.openReleases().catch(()=>{});$("news").hidden=true};$("news-no").onclick=()=>$("news").hidden=true;
 
 /* ---------- saving ---------- */
 let devices=[],info={all:[],ours:[]},busy=false;
@@ -597,7 +619,7 @@ $("save").onclick=()=>{if(ready())work("Saving…",async()=>{
   if(over&&await ask("Overwrite theme",`Replace "${id}" with this design?\n\nA copy of the old one is kept in ${Host.backups}.`,[["Cancel",""],["Overwrite","y"]])!=="y")return;
   say(`Saving ${id}…`);await Host.save(dev(),id,over,enc(build(id)));thumbsOf.delete(id);await loadThemes();
   await ask("Saved",`"${id}" is on your iPod.\n\n${Host.eject}\n\nOn the iPod, choose it in Settings > Theme Settings > Browse Theme Files.`,[["OK","ok"]]);return`Saved ${id}`})};
-$("zip").onclick=()=>{if(ready())work("Saving…",async()=>{const{id}=await chosen(),where=await Host.zip(id+"-theme.zip",bytesB64(zip(build(id))));return where?"Saved to "+where:"Not saved"})};
+$("zip").onclick=()=>{if(ready())work("Saving…",async()=>{const{id}=await chosen(),where=await Host.file(id+"-theme.zip",bytesB64(zip(build(id))));return where?"Saved to "+where:"Not saved"})};
 
 (async()=>{
   const im=b=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src="data:image/png;base64,"+b});
@@ -608,5 +630,5 @@ $("zip").onclick=()=>{if(ready())work("Saving…",async()=>{const{id}=await chos
   S.usbs={};for(const k in T.usb)S.usbs[k]=readBmp(b64bytes(T.usb[k]));
   S.packs={stock:S.stock};for(const id in T.packs){S.packs[id]={};for(const[k]of ICONS)S.packs[id][k]=await toCanvas("data:image/png;base64,"+T.packs[id][k])}
   tab("t-wall");sync();refresh();clean=mark();now=snap();showPresets().catch(e=>preFail(e.message));showPacks().catch(e=>packFail(e.message));
-  if(Host.auto)$("find").click();
+  if(Host.auto)$("find").click();lookForNews();
 })();

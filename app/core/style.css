@@ -103,3 +103,4 @@ dialog{border:0;padding:24px;border-radius:20px;width:min(420px,calc(100vw - 32p
 .turn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .pair{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:500}
 #packs canvas,#own-packs img{aspect-ratio:2/1;image-rendering:auto}
+#news{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--accent) 10%,transparent)}#news p{flex:1;min-width:0}#news .b{min-height:36px;padding:0 14px}

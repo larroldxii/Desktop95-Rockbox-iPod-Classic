@@ -52,8 +52,10 @@ class MainActivity : Activity() {
             override fun onShowFileChooser(view: WebView, answer: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 picture?.onReceiveValue(null)
                 picture = answer
+                // Android has no name for the type of a design file, so then the picker shows everything.
+                val kind = if (params.acceptTypes.any { it.startsWith("image/") }) "image/*" else "*/*"
                 return try {
-                    startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICTURE)
+                    startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(kind), PICTURE)
                     true
                 } catch (e: RuntimeException) {
                     picture = null
@@ -111,11 +113,11 @@ class MainActivity : Activity() {
                 themes.delete(q.getString("theme"))
                 done(id, true)
             }
-            "zip" -> {
+            "file" -> {
                 zipData = Base64.decode(q.getString("data"), Base64.DEFAULT)
                 zipCall = id
                 val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/zip").putExtra(Intent.EXTRA_TITLE, q.getString("name"))
+                    .setType(if (q.getString("name").endsWith(".zip")) "application/zip" else "application/octet-stream").putExtra(Intent.EXTRA_TITLE, q.getString("name"))
                 start(id, intent, ZIP)
             }
             "startup" -> {
@@ -126,6 +128,10 @@ class MainActivity : Activity() {
             }
             "keep-startup" -> {
                 startup(q).write(Base64.decode(q.getString("data"), Base64.DEFAULT))
+                done(id, true)
+            }
+            "open-releases" -> {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES)))
                 done(id, true)
             }
             "fetch" -> done(id, Base64.encodeToString(Link.fetch(q.getString("url")), Base64.NO_WRAP))
@@ -231,7 +237,7 @@ class MainActivity : Activity() {
 
     private fun zipPlaceChosen(id: Int, uri: Uri?, bytes: ByteArray?) {
         if (uri == null) return done(id, null)
-        if (bytes == null) throw IOException("Android closed the app meanwhile. Save the zip again.")
+        if (bytes == null) throw IOException("Android closed the app meanwhile. Save the file again.")
         val out = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("That place can't be written to.")
         out.use { it.write(bytes) }
         done(id, "the place you chose")
@@ -270,6 +276,9 @@ class MainActivity : Activity() {
         const val PICTURE = 1
         const val FOLDER = 2
         const val ZIP = 3
+
+        /** Where new versions come out. */
+        const val RELEASES = "https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest"
         const val LIGHT_NAVIGATION_BAR = 0x10 // View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR, newer than the SDK used here
         const val READ_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }

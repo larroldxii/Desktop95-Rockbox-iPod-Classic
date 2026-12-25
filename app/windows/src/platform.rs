@@ -87,6 +87,11 @@ mod imp {
                 return Command::new(edge).arg(format!("--app={url}")).arg("--window-size=1120,760").spawn().map(drop);
             }
         }
+        open_link(url)
+    }
+
+    /// In the browser the user normally uses.
+    pub fn open_link(url: &str) -> io::Result<()> {
         Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn().map(drop)
     }
 
@@ -170,6 +175,10 @@ mod imp {
 
     pub fn open_browser(_: &str) -> io::Result<()> {
         Err(io::Error::other("start with --serve"))
+    }
+
+    pub fn open_link(_: &str) -> io::Result<()> {
+        Ok(())
     }
 
     pub fn show_error(s: &str) {

@@ -92,6 +92,9 @@ fn serve(mut request: Request, host: &str, token: &str, last: &Mutex<Instant>) {
     send(request, status, "application/json", value.to_string().into_bytes());
 }
 
+/// Where new versions come out.
+const RELEASES: &str = "https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest";
+
 fn api(method: &str, body: &[u8]) -> Result<Value, store::Error> {
     let q: store::Request = serde_json::from_slice(body).map_err(|e| store::Error::Told(e.to_string()))?;
     let value = match method {
@@ -115,10 +118,14 @@ fn api(method: &str, body: &[u8]) -> Result<Value, store::Error> {
             store::delete_theme(&store::rockbox(&q.dev)?, &platform::user_folder(platform::Folder::Documents), &q.theme)?;
             return Ok(json!(true));
         }
-        "zip" => serde_json::to_value(store::save_zip(&platform::user_folder(platform::Folder::Downloads), &q.name, &q.data)?),
+        "file" => serde_json::to_value(store::save_file(&platform::user_folder(platform::Folder::Downloads), &q.name, &q.data)?),
         "startup" => serde_json::to_value(startup::read(&store::rockbox(&q.dev)?)?),
         "keep-startup" => {
             startup::write(&store::rockbox(&q.dev)?, &q.data.0)?;
+            return Ok(json!(true));
+        }
+        "open-releases" => {
+            platform::open_link(RELEASES)?;
             return Ok(json!(true));
         }
         "fetch" => serde_json::to_value(store::Bytes(link::fetch(&q.url)?)),

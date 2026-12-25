@@ -296,7 +296,7 @@ fn backup(rb: &Path, documents: &Path, theme: &str) -> Result<(), Box<dyn std::e
     }
     let data = zip.finish()?.into_inner();
     let folder = documents.join(FOLDER).join("Backups");
-    write_file(&free_name(&folder, &format!("{theme} {}", platform::timestamp())), &data)?;
+    write_file(&free_name(&folder, &format!("{theme} {}", platform::timestamp()), "zip"), &data)?;
     Ok(())
 }
 
@@ -316,22 +316,23 @@ pub fn adopt_old_folder(documents: &Path) {
     let _ = fs::remove_dir(&old);
 }
 
-/// folder/base.zip, or "base (2).zip" and so on if that is taken.
-fn free_name(folder: &Path, base: &str) -> PathBuf {
-    let mut path = folder.join(format!("{base}.zip"));
+/// folder/base.kind, or "base (2).kind" and so on if that is taken.
+fn free_name(folder: &Path, base: &str, kind: &str) -> PathBuf {
+    let mut path = folder.join(format!("{base}.{kind}"));
     let mut n = 2;
     while path.symlink_metadata().is_ok() {
-        path = folder.join(format!("{base} ({n}).zip"));
+        path = folder.join(format!("{base} ({n}).{kind}"));
         n += 1;
     }
     path
 }
 
-pub fn save_zip(downloads: &Path, name: &str, data: &Bytes) -> Result<PathBuf, Error> {
-    let Some(base) = name.strip_suffix(".zip").filter(|b| valid_name(b)) else {
-        return told("That theme name can't be used.");
+/// A theme as a zip, or a design to share.
+pub fn save_file(downloads: &Path, name: &str, data: &Bytes) -> Result<PathBuf, Error> {
+    let Some((base, kind)) = name.rsplit_once('.').filter(|(b, k)| valid_name(b) && ["zip", "desktop95"].contains(k)) else {
+        return told("That name can't be used.");
     };
-    let path = free_name(downloads, base);
+    let path = free_name(downloads, base, kind);
     write_file(&path, &data.0)?;
     Ok(path)
 }
@@ -388,6 +389,23 @@ mod tests {
         let mut zip = zip::ZipArchive::new(fs::File::open(dir.join(&kept[0])).unwrap()).unwrap();
         assert_eq!(zip.len(), 5);
         assert_eq!(io::read_to_string(zip.by_name(".rockbox/themes/Old.cfg").unwrap()).unwrap(), "old");
+    }
+
+    #[test]
+    fn files_get_a_free_name() {
+        let (_, docs) = setup("file");
+        let save = |name: &str| save_file(&docs, name, &Bytes(b"x".to_vec())).map(|p| p.file_name().unwrap().to_str().unwrap().to_owned());
+        assert_eq!(save("Night Hills.desktop95").unwrap(), "Night Hills.desktop95");
+        assert_eq!(save("Night Hills.desktop95").unwrap(), "Night Hills (2).desktop95");
+        assert_eq!(save("Night Hills-theme.zip").unwrap(), "Night Hills-theme.zip");
+        for bad in ["a.exe", "../a.zip", "a", ".zip"] {
+            assert!(save(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_editor_knows_its_version() {
+        assert!(include_str!("../../core/app.js").contains(&format!("const VERSION=\"{}\"", env!("CARGO_PKG_VERSION"))));
     }
 
     #[test]
