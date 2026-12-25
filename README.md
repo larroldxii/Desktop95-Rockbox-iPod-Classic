@@ -31,9 +31,9 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 
 Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
 
-- [Windows setup](downloads/Desktop95-1.7.1-Setup.exe) (1.7.1): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-1.7.1.exe) (1.7.1): just run it.
-- [Android app](downloads/Desktop95-1.7.1.apk) (1.7.1)
+- [Windows setup](downloads/Desktop95-1.7.2-Setup.exe) (1.7.2): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
+- [Windows app without setup](downloads/Desktop95-1.7.2.exe) (1.7.2): just run it.
+- [Android app](downloads/Desktop95-1.7.2.apk) (1.7.2)
 - [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
 - [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 
