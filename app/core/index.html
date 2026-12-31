@@ -21,6 +21,7 @@
     <div class="panel" role="tabpanel" id="p-wall" aria-labelledby="t-wall">
       <h2>Wallpaper</h2>
       <div class="row"><button class="b go" id="pick-wall">Choose picture</button><button class="b" id="link-wall">Paste image link</button><button class="b" id="plain">Use plain color</button></div>
+      <p class="hint" id="drop-hint">Or drop a picture anywhere on this window, or copy one and press Ctrl+V.</p>
       <div id="photo-tools" hidden>
         <p class="hint">Drag the preview to move the picture.</p>
         <label class="s">Zoom <input type="range" id="zoom" min="100" max="400" value="100"></label>
@@ -52,7 +53,7 @@
       <h2 class="next">Layout</h2><p class="hint">Where the icons are on the main menu.</p><div id="desks" class="styles" role="group" aria-label="Layout"></div><p id="desk-full" class="warn" hidden>Not all icons fit on the screen at once. The rest come up as you scroll.</p>
       <h2 class="next">Icons</h2><p class="hint">Hide the ones you don’t use, change their order, and give any icon your own picture and name. Hidden ones only leave the main menu, and you can bring them back here. Rockbox always keeps Settings.</p>
       <div class="line"><label class="f">Add an icon <select id="add-what"></select></label><button class="b" id="add-go">Add</button></div><p id="add-full" class="hint" hidden>Five is the most you can add, besides Recent bookmarks.</p>
-      <p class="hint">Added icons need the custom Rockbox from version 2.12: put the full-screen startup on your iPod again, in the Wallpaper tab. Recent bookmarks works with any Rockbox.</p><ul id="icons"></ul><div class="row"><button class="b" id="menu-reset" hidden>Use the usual icons</button></div></div>
+      <p class="hint" id="drop-icon">You can also drop a picture on an icon in this list.</p><p class="hint">Added icons need the custom Rockbox from version 2.12: put the full-screen startup on your iPod again, in the Wallpaper tab. Recent bookmarks works with any Rockbox.</p><ul id="icons"></ul><div class="row"><button class="b" id="menu-reset" hidden>Use the usual icons</button></div></div>
     <div class="panel" role="tabpanel" id="p-list" aria-labelledby="t-list" hidden><h2>Look</h2><p class="hint">Draws the windows, buttons and taskbar of every screen like another system. It brings its own colors, which you can change in the Color tab.</p><div id="looks" class="styles" role="group" aria-label="Look"></div>
       <h2 class="next">List style</h2><p class="hint">How songs, albums and settings are listed on the iPod.</p><div id="lists" class="styles" role="group" aria-label="List style"></div>
       <h2 class="next">Text size</h2>
@@ -69,6 +70,7 @@
       <h2 class="next">Keyboard</h2><p class="hint">For naming playlists, files and folders. Turn the wheel to a letter and press Select. Back deletes, Next goes on to capitals, numbers, accents and moving in the text, Play is OK and Menu cancels.</p><div id="typings" class="styles" role="group" aria-label="Keyboard"></div></div>
     <div class="panel" role="tabpanel" id="p-color" aria-labelledby="t-color" hidden>
       <h2>Color scheme</h2><p class="hint">The windows, title bars and taskbar.</p><div id="schemes" class="styles" role="group" aria-label="Color scheme"></div>
+      <h3>From your wallpaper</h3><div class="row"><button class="b" id="match">Match the wallpaper</button></div><p class="hint">Picks the windows, title bars and highlight from the colors in it. Undo brings the old ones back.</p>
       <h3>Your own colors</h3><div class="seg wide" id="own-part" role="group" aria-label="Part to color"><button data-part="face" aria-pressed="true">Windows</button><button data-part="t1" aria-pressed="false">Title bars</button></div>
       <div class="pick" id="own-tools" role="group" aria-label="Color"></div><p class="warn" id="t-warn" hidden>White titles will be hard to read on this color. Try a darker one.</p>
       <h2 class="next">Monochrome</h2><p class="hint">Fades the whole theme from full color to black and white.</p>
@@ -109,6 +111,7 @@
       <label class="r"><input type="checkbox" id="zip-boot">Include the full-screen startup</label><p class="hint" id="zip-note"></p>
       <div class="row wide"><button class="b" id="zip">Share as zip</button></div>
       <div id="themes" hidden><h2 class="next">Themes on this iPod</h2><p class="hint">Only themes made with Desktop95 are listed. Click one to open it.</p><ul id="theme-list" class="styles cards"></ul></div>
+      <div id="backups" hidden><h2 class="next">Backups</h2><p class="hint">Copies the app kept before a theme was overwritten or deleted. Restoring one never replaces a theme.</p><ul id="backup-list" class="styles cards"></ul><div class="row"><button class="b" id="back-more" hidden>Show older ones</button></div></div>
     </div>
   </section>
 </main>

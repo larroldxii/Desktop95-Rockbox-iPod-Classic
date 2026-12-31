@@ -587,12 +587,12 @@ function zip(files){
 
 /* ---------- interface ---------- */
 const say=s=>$("status").textContent=s;
-function fail(m){$("err").textContent=m||"";$("err").hidden=!m}
+function fail(m){$("err").textContent=m||"";$("err").hidden=!m;if(m)$("err").scrollIntoView({block:"nearest"})}
 function ask(title,msg,buttons){return new Promise(done=>{
   $("dlg-t").textContent=title;$("dlg-m").textContent=msg;$("dlg-b").replaceChildren(...buttons.map(([t,v],i)=>{const b=document.createElement("button");b.className="b"+(i===buttons.length-1?" go":"");b.textContent=t;b.onclick=()=>{$("dlg").close(v)};return b}));
   $("dlg").returnValue="";$("dlg").onclose=()=>done($("dlg").returnValue);$("dlg").showModal()})}
 function tab(id){for(const t of document.querySelectorAll("[role=tab]")){const on=t.id===id;t.setAttribute("aria-selected",on);t.tabIndex=on?0:-1;$(t.getAttribute("aria-controls")).hidden=!on}}
-document.querySelectorAll("[role=tab]").forEach((t,i,all)=>{t.onclick=()=>{tab(t.id);if(t.id==="t-list"&&!["play","usb","quick","ask","say","info","typing"].includes(S.view))showView("list");else draw();if(t.id==="t-save"){zipNote();drawThumbs()}};t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=all[(i+d+all.length)%all.length];n.click();n.focus()}}});
+document.querySelectorAll("[role=tab]").forEach((t,i,all)=>{t.onclick=()=>{tab(t.id);if(t.id==="t-list"&&!["play","usb","quick","ask","say","info","typing"].includes(S.view))showView("list");else draw();if(t.id==="t-save"){zipNote();drawThumbs();showBackups()}};t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=all[(i+d+all.length)%all.length];n.click();n.focus()}}});
 function showView(v){S.view=v;document.querySelectorAll("[data-view]").forEach(o=>o.setAttribute("aria-pressed",o.dataset.view===v));draw()}
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
 let onPick;
@@ -600,8 +600,9 @@ function pick(fn){onPick=fn;$("file").value="";$("file").click()}
 // Any picture the browser can open, as a canvas of a sensible size.
 function toCanvas(url){return new Promise((ok,no)=>{const im=new Image,bad=()=>no(Error("That couldn't be opened as a picture. Try a JPG or PNG."));im.onerror=bad;
   im.onload=()=>{if(!im.naturalWidth||!im.naturalHeight)return bad();const k=Math.min(1,2560/Math.max(im.naturalWidth,im.naturalHeight)),c=canvas(Math.max(1,Math.round(im.naturalWidth*k)),Math.max(1,Math.round(im.naturalHeight*k)));c.getContext("2d").drawImage(im,0,0,c.width,c.height);ok(c)};im.src=url})}
-$("file").onchange=()=>{const f=$("file").files[0];if(!f)return;const r=new FileReader,bad=e=>ask("Picture",e.message||"That file couldn't be opened.",[["OK","ok"]]);
-  r.onload=()=>toCanvas(r.result).then(onPick,bad);r.onerror=bad;r.readAsDataURL(f)};
+function readPicture(f,fn){const r=new FileReader,bad=e=>ask("Picture",e.message||"That file couldn't be opened.",[["OK","ok"]]);
+  r.onload=()=>toCanvas(r.result).then(fn,bad);r.onerror=bad;r.readAsDataURL(f)}
+$("file").onchange=()=>{const f=$("file").files[0];if(f)readPicture(f,onPick)};
 /* A picture from a link. The app downloads it, because a web page may not read pictures from other websites. */
 let linkTry=0;
 function pickLink(fn){onPick=fn;$("link-url").value="";linkFail();$("link").showModal()}
@@ -616,6 +617,21 @@ $("link-no").onclick=()=>$("link").close();$("link").onclose=()=>linkTry++;
 const setWall=c=>{S.wall=c;S.zoom=100;S.dark=0;S.cx=S.cy=.5;sync()};
 $("pick-wall").onclick=()=>pick(setWall);$("link-wall").onclick=()=>pickLink(setWall);
 $("plain").onclick=()=>{S.wall=null;sync()};
+/* Pictures that are dropped on the window or pasted. On an icon's row it is for that icon, on the startup preview for the startup screen, and otherwise the wallpaper. */
+function aim(el){const li=el?.closest?.("#icons li");return li?{at:li,use:c=>{li.setIcon(c);showView("desk");say("Icon changed")}}:{at:document.querySelector(".screen"),use:S.view==="boot"?c=>{setBoot(c);say("Startup picture changed")}:c=>{setWall(c);textView();say("Wallpaper changed")}}}
+const webLink=s=>/^https?:\/\/\S+$/i.test(s=(s||"").trim())?s:"",typesIn=e=>e.target.closest?.("input[type=text]"),dialogOpen=()=>document.querySelector("dialog[open]");
+function linkPicture(url,fn){pickLink(fn);$("link-url").value=url;$("link-form").requestSubmit()}
+{let inside=false,lit=null;const light=el=>{if(el!==lit){lit?.classList.remove("drop");el?.classList.add("drop");lit=el}},ours=e=>!inside&&e.dataTransfer.types.some(t=>t==="Files"||t==="text/uri-list");
+  addEventListener("dragstart",()=>inside=true);addEventListener("dragend",()=>inside=false); // the app's own pictures can be dragged too, which means nothing here
+  addEventListener("dragover",e=>{if(!ours(e))return;e.preventDefault();const no=dialogOpen();e.dataTransfer.dropEffect=no?"none":"copy";light(no?null:aim(e.target).at)});
+  addEventListener("dragleave",e=>{if(!e.relatedTarget)light(null)});
+  addEventListener("drop",e=>{light(null);if(!ours(e))return;e.preventDefault();if(dialogOpen())return;
+    const f=e.dataTransfer.files[0],url=webLink(e.dataTransfer.getData("text/uri-list").split(/\r?\n/).find(l=>l&&l[0]!=="#")),{use}=aim(e.target);if(f)readPicture(f,use);else if(url)linkPicture(url,use)})}
+addEventListener("paste",e=>{
+  const f=[...e.clipboardData.files].find(f=>f.type.startsWith("image/")),words=e.clipboardData.getData("text/plain");if(typesIn(e)&&words)return;
+  if($("link").open){if(f){e.preventDefault();$("link").close();readPicture(f,onPick)}return}if(dialogOpen())return;
+  const{use}=aim(document.activeElement);if(f){e.preventDefault();readPicture(f,use)}else if(webLink(words)&&!typesIn(e)){e.preventDefault();linkPicture(webLink(words),use)}});
+$("drop-hint").hidden=$("drop-icon").hidden=!!Host.android;
 $("zoom").oninput=e=>{S.zoom=+e.target.value;draw(1)};
 $("dark").oninput=e=>{S.dark=+e.target.value;draw(1)};
 {let last;const cv=$("cv");
@@ -665,6 +681,18 @@ const setOwnWheel=colorWheel($("own-tools"),c=>{
   const o={...S.colors,[ownPart]:c},light=lum(o.face)>.2;
   if(ownPart==="face"){o.ink=light?"#000000":"#e8e8e8";o.paper=hexOf(light?mix(rgb(c),[255,255,255],.9):mix(rgb(c),[0,0,0],.45))}else o.t2=hexOf(mix(rgb(c),[255,255,255],.35));
   S.scheme="own";S.colors=o;S.own={...o};const v=windowView();if(v!==S.view)showView(v);else draw()});
+// Colors that go with the wallpaper: the hue there is most of for the windows, and the next one, if there is one, for the highlight.
+function wallScheme(){
+  const d=wallC.getContext("2d").getImageData(0,24,W,192).data,much=Array(24).fill(0),x=Array(24).fill(0),y=Array(24).fill(0),sat=Array(24).fill(0),sum=[0,0,0];let n=0,all=0;
+  for(let i=0;i<d.length;i+=16,n++){const c=[d[i],d[i+1],d[i+2]],[h,s,v]=hexHsv(hexOf(c)),k=Math.floor(h/15)%24,w=s*v,a=h*Math.PI/180;c.forEach((v,j)=>sum[j]+=v);much[k]+=w;all+=w;x[k]+=w*Math.cos(a);y[k]+=w*Math.sin(a);sat[k]+=w*s}
+  const near=(l,k)=>l[(k+23)%24]+l[k]+l[(k+1)%24],best=ok=>[...much.keys()].filter(ok).sort((a,b)=>near(much,b)-near(much,a))[0],hue=k=>(Math.atan2(near(y,k),near(x,k))*180/Math.PI+360)%360;
+  const grey=all/n<.04,avg=sum.map(v=>v/n),one=best(()=>true),far=best(k=>{const a=Math.abs(k-one);return Math.min(a,24-a)>3}),two=near(much,far)>near(much,one)*.15?far:one;
+  const h=hue(one),s=k=>grey?0:Math.min(.95,Math.max(.45,near(sat,k)/near(much,k))),dark=lum(hexOf(avg.map(Math.round)))<.12;
+  // White text has to be readable on title bars and on the highlight, and the highlight has to stand out from the wallpaper.
+  const deep=(h,s,ok=()=>true)=>{const all=[.65,.55,.45,.35,.25,.15].map(v=>hsvHex(h,s,v)).filter(c=>lum(c)<=.17);return all.find(ok)||all[0]};
+  const face=hsvHex(h,grey?0:dark?.35:.13,dark?.25:.84),t1=deep(h,s(one));
+  return{colors:{face,paper:hexOf(dark?mix(rgb(face),[0,0,0],.45):mix(rgb(face),[255,255,255],.9)),ink:dark?"#e8e8e8":"#000000",t1,t2:hexOf(mix(rgb(t1),[255,255,255],.35))},hl:deep(hue(two),s(two),c=>Math.max(...rgb(c).map((v,i)=>Math.abs(v-avg[i])))>=32)}}
+$("match").onclick=()=>{note();const{colors,hl}=wallScheme();S.own=colors;setScheme("own");setHl(hl);say("Colors match the wallpaper")};
 // The nearest screen that shows a window.
 const UNDYED=["fataltune","amplist","ampcover","ampwide"]; // CD Players without a window in the colors of the scheme
 function windowView(){return S.view==="play"&&!UNDYED.includes(S.play)||S.view==="usb"||["quick","ask","say","info","typing"].includes(S.view)||S.view==="list"&&T.lists[S.list]?.paper&&S.list!=="prompt"?S.view:T.lists[S.list]?.paper?"list":"usb"}
@@ -692,7 +720,7 @@ function iconRows(){
     if(own.kind==="run"||own.kind==="folder"){const f=field("Where it is on the iPod",own.path,()=>pathProblem(addedOf(k)),v=>put({path:cleanPath(v)}));f.maxLength=220;f.onblur=()=>{const p=addedOf(k)?.path;if(p)f.value=p}}}
   else if(!ns.length)n.append("Anything else on the main menu");
   ns.forEach(i=>field(ns.length>1?(i===2?"When stopped":"When playing"):title,S.names[i],nameProblem,v=>S.names[i]=v).maxLength=20);
-  const setIcon=src=>{const m=Math.max(src.width,src.height),fit=z=>{const w=Math.max(1,Math.round(src.width*z/m)),h=Math.max(1,Math.round(src.height*z/m)),o=canvas(z,z);o.getContext("2d").drawImage(shrink(src,0,0,src.width,src.height,w,h),(z-w)>>1,(z-h)>>1);return o},o=fit(32);large.set(o,m>32?fit(96):largeOf(o));S.icons[k]=o;iconRows();draw()};
+  const setIcon=src=>{const m=Math.max(src.width,src.height),fit=z=>{const w=Math.max(1,Math.round(src.width*z/m)),h=Math.max(1,Math.round(src.height*z/m)),o=canvas(z,z);o.getContext("2d").drawImage(shrink(src,0,0,src.width,src.height,w,h),(z-w)>>1,(z-h)>>1);return o},o=fit(32);large.set(o,m>32?fit(96):largeOf(o));S.icons[k]=o;iconRows();draw()};li.setIcon=setIcon;
   btn("Picture",()=>pick(setIcon));btn("Link",()=>pickLink(setIcon));
   const stock=own?S.extras[own.pic]:S.stock[k],reset=btn("Reset",()=>{S.icons[k]=stock;ns.forEach(i=>S.names[i]=T.names[i]);iconRows();draw()});show=()=>reset.hidden=S.icons[k]===stock&&ns.every(i=>S.names[i]===T.names[i]);show();
   if(own)btn("Remove",()=>{S.added=S.added.filter(a=>a.id!==k);S.menu=S.menu.filter(i=>i!==k);delete S.icons[k];iconRows();showView("desk");$("add-what").focus()});
@@ -790,7 +818,7 @@ const snap=()=>({key:mark(),view:S.view,kept:Object.fromEntries(KEPT.map(k=>[k,s
 let now=null,past=[],next=[],noteTimer=0,down=false;
 function noteSoon(){if(now){clearTimeout(noteTimer);noteTimer=setTimeout(note,350)}}
 // One drag of a slider, or a word typed without a pause, is one step.
-function note(){clearTimeout(noteTimer);if(!now||down)return;if(mark()!==now.key){past.push(now);if(past.length>60)past.shift();next=[];now=snap()}turns()}
+function note(){clearTimeout(noteTimer);if(!now||down)return;if(mark()!==now.key){past.push(now);if(past.length>60)past.shift();next=[];now=snap()}turns();draftSoon()}
 function turns(){$("undo").disabled=!past.length;$("redo").disabled=!next.length}
 function turn(from,to){
   if(busy)return;note();if(!from.length)return;const goal=from.pop(),view=(from===past?now:goal).view;to.push(now);otherText=false;now=goal;
@@ -798,6 +826,24 @@ function turn(from,to){
 $("undo").onclick=()=>turn(past,next);$("redo").onclick=()=>turn(next,past);
 addEventListener("pointerdown",()=>down=true,true);for(const e of["pointerup","pointercancel"])addEventListener(e,()=>{down=false;noteSoon()},true);
 addEventListener("keydown",e=>{const k=e.key.toLowerCase();if(!(e.ctrlKey||e.metaKey)||e.altKey||k!=="z"&&k!=="y"||e.target.type==="text"||document.querySelector("dialog[open]"))return;e.preventDefault();if(k==="y"||e.shiftKey)turn(next,past);else turn(past,next)});
+
+/* ---------- the draft: what isn't kept in a preset yet, for when the app is closed ---------- */
+const DRAFT="Last design";
+let drafting=false,draftTimer=0,drafted="",draftRun=Promise.resolve(); // drafted is the mark of the design in the draft, "" for none
+function draftSoon(){if(drafting){clearTimeout(draftTimer);draftTimer=setTimeout(keepDraft,600)}}
+function keepDraft(){clearTimeout(draftTimer);if(!drafting)return;
+  draftRun=draftRun.then(async()=>{const m=mark(),key=m===clean?"":m;if(key===drafted)return;
+    if(key)await Host.keepPreset(DRAFT,preset(),"draft");else await Host.dropPreset(DRAFT,"draft");drafted=key}).catch(()=>{})}
+// Android may close an app that isn't on the screen at any time.
+addEventListener("visibilitychange",()=>{if(document.hidden)keepDraft()});
+async function offerDraft(){let there=false;
+  try{there=(await Host.presets("draft")).some(p=>p.name===DRAFT);
+    if(there){const{design}=await Host.preset(DRAFT,"draft");
+      const answer=ask("Continue where you left off?","The design you had last time wasn't kept in a preset. Start new throws it away.",[["Start new","new"],["Continue","y"]]);$("dlg-b").lastChild.focus(); // so Enter doesn't throw it away
+      if(await answer==="new")await Host.dropPreset(DRAFT,"draft");
+      else{await usePreset(design);clean="";past=[];next=[];now=snap();turns();drafted=mark();say("Your last design is back")}}
+  }catch{if(there)say("Your last design couldn't be opened")}
+  drafting=true;draftSoon()}
 
 function preFail(m){$("pre-err").textContent=m||"";$("pre-err").hidden=!m}
 async function preWork(msg,fn){if(busy)return;busy=true;preFail();say(msg);refresh();$("pre-save").disabled=true;let end="Ready";try{end=await fn()||end}catch(e){preFail(e.message||String(e))}busy=false;$("pre-save").disabled=false;refresh();say(end)}
@@ -843,7 +889,7 @@ $("news-go").onclick=()=>{Host.openReleases().catch(()=>{});$("news").hidden=tru
 let devices=[],info={all:[],ours:[]},busy=false;
 const mode=()=>document.querySelector("[name=mode]:checked").value,dev=()=>$("dev").value;
 function refresh(){
-  const has=!!dev(),over=mode()==="over";$("save").disabled=busy||!has;$("zip").disabled=busy;zipNote();$("find").disabled=busy;
+  draftSoon();const has=!!dev(),over=mode()==="over";$("save").disabled=busy||!has;$("zip").disabled=busy;zipNote();$("find").disabled=busy;
   $("new-fields").hidden=over;$("over-fields").hidden=!over;$("over").disabled=!over||!info.ours.length;$("load").disabled=busy||!over||!$("over").value;
   if(!info.ours.length&&!$("over").options.length)$("over").add(new Option(has?"No Desktop95 themes on this iPod":"Find your iPod first",""))}
 async function loadThemes(){
@@ -929,12 +975,44 @@ function askName(title,go,name){return new Promise(done=>{
 const freeName=id=>{for(let n=2;;n++){const v=`${id.slice(0,20)} ${n}`;if(!info.all.some(t=>t.toLowerCase()===v.toLowerCase()))return v}};
 const inUse=id=>id===info.used?"\n\nYour iPod is using this theme now. Choose another one on the iPod afterwards, in Settings > Theme Settings > Browse Theme Files.":"";
 // Changes themes, then shows what is on the iPod now, also when something went wrong halfway.
-const change=(msg,fn)=>{if(!busy)work(msg,async()=>{try{return await fn()}finally{await loadThemes()}})};
+const change=(msg,fn)=>{if(!busy)work(msg,async()=>{try{return await fn()}finally{await loadThemes();showBackups()}})};
 const renameTheme=id=>change("Renaming…",async()=>{const to=await askName(`Rename "${id}"`,"Rename",id);if(!to)return;
   if(inUse(id)&&await ask("Rename theme",`Rename "${id}" to "${to}"?${inUse(id).replace("another one","it again under its new name")}`,[["Cancel",""],["Rename","y"]])!=="y")return;
   await Host.renameTheme(dev(),id,to);if(thumbsOf.has(id))thumbsOf.set(to,thumbsOf.get(id));thumbsOf.delete(id);return`Renamed to ${to}`});
 const copyTheme=id=>change("Copying…",async()=>{const to=await askName(`Copy "${id}"`,"Copy",freeName(id));if(!to)return;await Host.copyTheme(dev(),id,to);if(thumbsOf.has(id))thumbsOf.set(to,thumbsOf.get(id));return`Copied to ${to}`});
 const dropTheme=id=>change("Deleting…",async()=>{if(await ask("Delete theme",`Delete "${id}" from your iPod?\n\nA copy is kept in ${Host.backups}.${inUse(id)}`,[["Cancel",""],["Delete","y"]])!=="y")return;await Host.dropTheme(dev(),id);thumbsOf.delete(id);return`Deleted ${id}`});
+
+/* ---------- backups: the copies kept before a theme is overwritten or deleted ---------- */
+const backThumbs=new Map;let backMore=false,backRun=0;
+const backupFiles=async name=>{const raw=await Host.readBackup(name),f={};for(const k in raw)f[k]=b64bytes(raw[k]);return f};
+// "Night Hills 2026-12-24 143500.zip"
+const madeAt=({name,theme})=>{const m=/^ (\d{4})-(\d\d)-(\d\d) (\d\d)(\d\d)/.exec(name.slice(theme.length));return m?new Date(m[1],m[2]-1,m[3],m[4],m[5]).toLocaleString([],{dateStyle:"medium",timeStyle:"short"}):name.replace(/\.zip$/,"")};
+async function showBackups(){
+  const run=++backRun;let list=[];try{list=await Host.listBackups()}catch{}if(run!==backRun)return;
+  const some=backMore?list:list.slice(0,4);$("backups").hidden=!list.length;$("back-more").hidden=some.length===list.length;
+  $("backup-list").replaceChildren(...some.map(b=>{const li=document.createElement("li"),im=document.createElement("img"),n=document.createElement("span"),t=document.createElement("span"),go=document.createElement("button"),when=madeAt(b);
+    im.alt="";im.dataset.backup=b.name;if(backThumbs.has(b.name))im.src=backThumbs.get(b.name);n.className="name";n.textContent=n.title=b.theme;t.className="when";t.textContent=when;go.className="b";go.textContent="Restore";go.setAttribute("aria-label",`Restore ${b.theme}, ${when}`);go.onclick=()=>restore(b);li.append(im,n,t,go);return li}));
+  if($("p-save").hidden)return;
+  for(const{name,theme}of some){if(backThumbs.has(name))continue;
+    try{const f=await backupFiles(name),at=`wps/${theme}/`,own={sbs:f[`wps/${theme}.sbs`]};if(run!==backRun)return;for(const k in f)if(k.startsWith(at)&&k.endsWith(".bmp"))own[k.slice(at.length,-4)]=f[k];backThumbs.set(name,themeThumb(own))}catch{if(run!==backRun)return;continue}
+    const im=[...document.querySelectorAll("#backup-list img")].find(i=>i.dataset.backup===name);if(im)im.src=backThumbs.get(name)}}
+$("back-more").onclick=()=>{backMore=true;showBackups()};
+// The files of a backup under another name, and which of them can't be put back. Fonts aren't in backups, so the ones this app has are added, for an iPod without them.
+function fromBackup(files,from,to){
+  const f={},cfg=`themes/${from}.cfg`,at=`wps/${from}/`,place=n=>`/.rockbox/wps/${n}.`;let left=0;
+  for(const k in files){if(k===cfg)continue;if(k===`wps/${from}.sbs`||k===`wps/${from}.wps`)f[`wps/${to}.${k.slice(-3)}`]=files[k];else if(k.startsWith(at)&&/^([a-z0-9-]+\.bmp|(popups|menu)\.d95)$/.test(k.slice(at.length)))f[`wps/${to}/${k.slice(at.length)}`]=files[k];else left++}
+  if(!files[cfg]||!f[`wps/${to}.sbs`]||!f[`wps/${to}.wps`])throw Error("This backup is damaged.");
+  let s=new TextDecoder().decode(files[cfg]);
+  if(to!==from){s=s.replaceAll(place(from),place(to));if(!s.includes(place(to)+"sbs")||!s.includes(place(to)+"wps"))throw Error(`This theme's settings file was changed by hand, so it can only go back under the name "${from}". Rename or delete the one on the iPod first.`)}
+  f[`themes/${to}.cfg`]=text(s);
+  const words=s+["sbs","wps"].map(k=>new TextDecoder().decode(f[`wps/${to}.${k}`])).join(""),fonts=new Set([...words.matchAll(/([\w-]+)\.fnt/g)].map(m=>m[1]));if(/^# Details: \w+, wheel/m.test(words))fonts.add("35-Adobe-Helvetica-Bold");
+  for(const n of fonts){const b=T.extra[`fonts/${n}.fnt`]||T.fontFiles[n];if(b)f[`fonts/${n}.fnt`]=b64bytes(b)}for(const k in T.extra)if(k.startsWith("docs/"))f[k]=b64bytes(T.extra[k]);
+  return{files:f,left}}
+const restore=b=>change("Restoring…",async()=>{
+  if(!dev())throw Error("Find your iPod first, at the top of this tab.");await loadThemes();
+  let to=b.theme;if(info.all.some(t=>t.toLowerCase()===to.toLowerCase())){to=await askName(`"${to}" is on this iPod already. Restore the backup as`,"Restore",freeName(to));if(!to)return}
+  const{files,left}=fromBackup(await backupFiles(b.name),b.theme,to);await Host.save(dev(),to,false,enc(files));thumbsOf.delete(to);
+  return`Restored ${to}`+(left?`. ${left===1?"A file":left+" files"} in the backup that Desktop95 didn't make ${left===1?"was":"were"} left out.`:"")});
 
 function ready(){const bad=[...document.querySelectorAll("#icons .warn")].find(w=>!w.hidden);if(bad){tab("t-icons");bad.previousElementSibling.querySelector("input").focus();say("Fix what is marked in red under Icons");return false}return true}
 async function chosen(){
@@ -947,7 +1025,7 @@ $("save").onclick=()=>{if(ready())work("Saving…",async()=>{
   if(!over&&info.all.some(t=>t.toLowerCase()===id.toLowerCase()))throw Error(`There is already a theme called "${id}" on this iPod. Choose another name, or use Overwrite a theme.`);
   if(over&&!info.ours.includes(id))throw Error(`"${id}" is no longer on this iPod.`);
   if(over&&await ask("Overwrite theme",`Replace "${id}" with this design?\n\nA copy of the old one is kept in ${Host.backups}.`,[["Cancel",""],["Overwrite","y"]])!=="y")return;
-  say(`Saving ${id}…`);await Host.save(dev(),id,over,enc(build(id)));thumbsOf.delete(id);await loadThemes();
+  say(`Saving ${id}…`);await Host.save(dev(),id,over,enc(build(id)));thumbsOf.delete(id);await loadThemes();showBackups();
   await ask("Saved",`"${id}" is on your iPod.\n\n${Host.eject}\n\nOn the iPod, choose it in Settings > Theme Settings > Browse Theme Files.`,[["OK","ok"]]);return`Saved ${id}`})};
 
 /* ---------- share as zip: a theme, and the startup if wanted, that others copy onto their iPod without this app ---------- */
@@ -1042,5 +1120,5 @@ $("zip").onclick=()=>{if(ready())work("Packing…",async()=>{const{id}=await cho
   S.usbs={};for(const k in T.usb)S.usbs[k]=readBmp(b64bytes(T.usb[k]));
   S.packs={stock:S.stock};for(const id in T.packs){S.packs[id]={};for(const[k]of ICONS)S.packs[id][k]=await toCanvas("data:image/png;base64,"+T.packs[id][k])}
   tab("t-wall");sync();refresh();clean=mark();now=snap();showPresets().catch(e=>preFail(e.message));showPacks().catch(e=>packFail(e.message));
-  if(Host.auto)$("find").click();else checkSetup();lookForNews();
+  if(Host.auto)$("find").click();else checkSetup();lookForNews();offerDraft();
 })();

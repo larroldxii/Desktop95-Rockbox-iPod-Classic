@@ -68,7 +68,8 @@ fieldset{margin:8px 0 0;padding:0;border:0;min-width:0;display:flex;flex-directi
 .cards{list-style:none;margin:0;padding:0}.cards li{min-width:0;display:flex;flex-direction:column;gap:8px}
 .cards img{width:100%;aspect-ratio:4/3;border-radius:8px;display:block;image-rendering:auto;background:#008080}.cards .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .cards .del{border:0;background:none;color:var(--dim);font-size:13px;font-weight:500;min-height:34px;cursor:pointer;border-radius:8px}.cards .del:hover{color:var(--bad)}
-#themes .next{margin:10px 0 4px}#themes .hint{margin:0 0 14px}
+#themes .next,#backups .next{margin:10px 0 4px}#themes .hint,#backups .hint{margin:0 0 14px}#backups .row{margin-top:14px}#backup-list li{padding:6px 6px 10px;border:1px solid var(--line);border-radius:14px}#backup-list .name{font-weight:600}.when{font-size:13px;color:var(--dim)}
+.drop{outline:3px dashed var(--accent);outline-offset:3px}#icons li.drop{border-radius:10px}
 .acts{display:flex;justify-content:center}.acts .del{padding:0 6px}.used{font-size:12px;font-weight:600;color:var(--accent);margin-top:-6px}#nm-dlg h2{overflow-wrap:anywhere;margin-bottom:14px}
 .warn{color:var(--bad);font-size:13px}.err{color:var(--bad);font-weight:500;padding:12px 14px;border-radius:11px;background:color-mix(in srgb,var(--bad) 10%,transparent)}
 .bright{appearance:none;background:none}

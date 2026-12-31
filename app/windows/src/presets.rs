@@ -1,4 +1,5 @@
 //! Designs and icon packs kept in the app: one file each in Documents\\Desktop95\\Presets and Icon packs.
+//! The design being worked on is kept the same way, in Draft.
 
 use crate::platform;
 use crate::store::{names, told, valid_name, write_file, Error, FOLDER};
@@ -15,7 +16,11 @@ pub struct Preset {
 }
 
 pub fn folder(kind: &str) -> PathBuf {
-    platform::user_folder(platform::Folder::Documents).join(FOLDER).join(if kind == "packs" { "Icon packs" } else { "Presets" })
+    platform::user_folder(platform::Folder::Documents).join(FOLDER).join(match kind {
+        "packs" => "Icon packs",
+        "draft" => "Draft",
+        _ => "Presets",
+    })
 }
 
 fn file(dir: &Path, name: &str) -> Result<PathBuf, Error> {

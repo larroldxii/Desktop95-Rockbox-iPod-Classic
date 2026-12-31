@@ -1,11 +1,9 @@
 package desktop95.customizer
 
 import android.app.Activity
-import android.content.ContentValues
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.util.Base64
 import android.view.View
@@ -27,7 +25,12 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var web: WebView
-    private fun presets(q: JSONObject) = Presets(File(filesDir, if (q.optString("kind") == "packs") "packs" else "presets"))
+    private fun presets(q: JSONObject) = Presets(File(filesDir, when (q.optString("kind")) {
+        "packs" -> "packs"
+        "draft" -> "draft"
+        else -> "presets"
+    }))
+    private fun backups() = Backups(contentResolver, getExternalFilesDir("Backups"))
     private var picture: ValueCallback<Array<Uri>>? = null
     @Volatile private var folderCall = 0
     /** The folder chosen last, also when there is no Rockbox in it. */
@@ -116,6 +119,16 @@ class MainActivity : Activity() {
                 themes.delete(q.getString("theme"))
                 done(id, true)
             }
+            "backups" -> {
+                val list = JSONArray()
+                for ((name, theme) in backups().list()) list.put(JSONObject().put("name", name).put("theme", theme))
+                done(id, list)
+            }
+            "backup" -> {
+                val answer = JSONObject()
+                for ((path, data) in backups().read(q.getString("name"))) answer.put(path, Base64.encodeToString(data, Base64.NO_WRAP))
+                done(id, answer)
+            }
             "file" -> {
                 zipData = Base64.decode(q.getString("data"), Base64.DEFAULT)
                 zipCall = id
@@ -179,7 +192,7 @@ class MainActivity : Activity() {
         val old = themes.backup(theme)
         val stamp = SimpleDateFormat("yyyy-MM-dd HHmmss", Locale.US).format(Date())
         try {
-            saveBackup("$theme $stamp.zip", old)
+            backups().keep("$theme $stamp.zip", old)
         } catch (e: Exception) {
             throw IOException("$otherwise (${e.message})")
         }
@@ -258,22 +271,6 @@ class MainActivity : Activity() {
         val out = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("That place can't be written to.")
         out.use { it.write(bytes) }
         done(id, "the place you chose")
-    }
-
-    private fun saveBackup(name: String, data: ByteArray) {
-        if (Build.VERSION.SDK_INT < 29) { // older phones: the app's own folder needs no permission
-            val folder = getExternalFilesDir("Backups") ?: throw IOException("no storage")
-            File(folder, name).writeBytes(data)
-            return
-        }
-        val row = ContentValues().apply {
-            put("_display_name", name)
-            put("mime_type", "application/zip")
-            put("relative_path", "Download/Desktop95")
-        }
-        val uri = contentResolver.insert(Uri.parse("content://media/external/downloads"), row) ?: throw IOException("Downloads isn't available")
-        val out = contentResolver.openOutputStream(uri) ?: throw IOException("Downloads can't be written to")
-        out.use { it.write(data) }
     }
 
     private fun done(id: Int, value: Any?) = answer(id, true, if (value is String) JSONObject.quote(value) else value.toString())
