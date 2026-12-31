@@ -79,7 +79,7 @@ You can hide icons you don't use (Settings always stays), change their order, an
 
 **Share as zip**, in the Save tab, packs your theme and, if you like, your full-screen startup into one file. Whoever gets it only needs Rockbox 4.0 on an iPod Classic or 5th gen iPod. They copy the files over by hand, with the steps in `READ ME FIRST.txt`, and don't need the app.
 
-There is also a highlight color, a black and white filter, and undo and redo for everything. Pictures come from a file or an image link, and on Windows you can also drop them on the window or paste them. The app keeps what you are working on, and offers it again the next time if you closed it without saving a preset. Presets keep whole designs in the app, and one can be shared as a `.desktop95` file that others open in theirs. The Save tab shows the Desktop95 themes on the iPod and can open, rename, copy or delete them. Themes from elsewhere are left alone, and a backup is kept before anything is deleted or overwritten. Backups are listed below the themes, and Restore puts one back without replacing anything.
+There is also a highlight color, a black and white filter, and undo and redo for everything. Pictures come from a file or an image link, and on Windows you can also drop them on the window or paste them. The app keeps what you are working on, and offers it again the next time if you closed it without saving a preset. Presets keep whole designs in the app, and one can be shared as a `.desktop95` file that others open in theirs. The Save tab shows the Desktop95 themes on the iPod and can open, rename, copy or delete them. Themes from elsewhere are left alone, and a backup is kept before anything is deleted or overwritten.
 
 ## Lock screen
 

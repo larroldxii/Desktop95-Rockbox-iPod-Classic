@@ -383,54 +383,6 @@ fn backup(rb: &Path, documents: &Path, theme: &str) -> Result<(), Box<dyn std::e
     Ok(())
 }
 
-#[derive(Serialize)]
-pub struct Backup {
-    pub name: String,
-    pub theme: String,
-}
-
-/// The theme in a backup, by the .cfg in it.
-fn theme_in<R: io::Read + io::Seek>(zip: &zip::ZipArchive<R>) -> Option<String> {
-    zip.file_names()
-        .find_map(|n| n.strip_prefix(".rockbox/themes/")?.strip_suffix(".cfg").filter(|t| valid_name(t)))
-        .map(str::to_owned)
-}
-
-/// The zips that `backup` made, newest first.
-pub fn list_backups(documents: &Path) -> Result<Vec<Backup>, Error> {
-    let folder = documents.join(FOLDER).join("Backups");
-    let mut found = vec![];
-    for name in names(&folder)?.into_iter().filter(|n| n.ends_with(".zip")) {
-        let path = folder.join(&name);
-        let made = fs::metadata(&path).and_then(|m| m.modified()).ok();
-        let theme = fs::File::open(&path).ok().and_then(|f| zip::ZipArchive::new(f).ok()).and_then(|z| theme_in(&z));
-        if let Some(theme) = theme {
-            found.push((made, Backup { name, theme }));
-        }
-    }
-    found.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| y.name.cmp(&x.name)));
-    Ok(found.into_iter().map(|(_, b)| b).collect())
-}
-
-/// The files in a backup, by their path in .rockbox. The editor puts them back with `save_theme`, which checks every path.
-pub fn read_backup(documents: &Path, name: &str) -> Result<BTreeMap<String, Bytes>, Error> {
-    let folder = documents.join(FOLDER).join("Backups");
-    if !names(&folder)?.iter().any(|n| n == name && n.ends_with(".zip")) {
-        return told("This backup can't be found any more.");
-    }
-    let damaged = || Error::Told("This backup is damaged.".into());
-    let mut zip = zip::ZipArchive::new(fs::File::open(folder.join(name))?).map_err(|_| damaged())?;
-    let mut out = BTreeMap::new();
-    for i in 0..zip.len() {
-        let mut file = zip.by_index(i).map_err(|_| damaged())?;
-        let Some(path) = file.name().strip_prefix(".rockbox/").filter(|_| file.is_file()).map(str::to_owned) else { continue };
-        let mut data = vec![];
-        io::copy(&mut file, &mut data).map_err(|_| damaged())?;
-        out.insert(path, Bytes(data));
-    }
-    Ok(out)
-}
-
 /// Moves presets and backups over from the folder older versions used. Nothing is replaced, and what can't be moved stays.
 pub fn adopt_old_folder(documents: &Path) {
     let (old, new) = (documents.join(OLD_FOLDER), documents.join(FOLDER));
@@ -520,29 +472,6 @@ mod tests {
         let mut zip = zip::ZipArchive::new(fs::File::open(dir.join(&kept[0])).unwrap()).unwrap();
         assert_eq!(zip.len(), 5);
         assert_eq!(io::read_to_string(zip.by_name(".rockbox/themes/Old.cfg").unwrap()).unwrap(), "old");
-    }
-
-    #[test]
-    fn a_backup_can_be_read_again() {
-        let (rb, docs) = setup("restore");
-        assert!(list_backups(&docs).unwrap().is_empty());
-        write_file(&rb.join("wps/Old/mine.txt"), b"mine").unwrap();
-        delete_theme(&rb, &docs, "Old").unwrap();
-        assert!(!rb.join("themes/Old.cfg").exists());
-        let dir = docs.join("Desktop95/Backups");
-        fs::write(dir.join("broken.zip"), b"x").unwrap();
-        fs::write(dir.join("notes.txt"), b"x").unwrap();
-        let have = list_backups(&docs).unwrap();
-        assert_eq!(have.iter().map(|b| b.theme.as_str()).collect::<Vec<_>>(), ["Old"]);
-        let mut files = read_backup(&docs, &have[0].name).unwrap();
-        assert_eq!(files.len(), 6);
-        assert_eq!(files.remove("wps/Old/mine.txt").unwrap().0, b"mine");
-        for bad in ["../Backups/broken.zip", "notes.txt", "broken.zip", "none.zip"] {
-            assert!(read_backup(&docs, bad).is_err(), "{bad}");
-        }
-        save_theme(&rb, &docs, &Request { theme: "Old".into(), files, ..Default::default() }).unwrap();
-        assert!(is_ours(&rb, "Old"));
-        assert_eq!(fs::read(rb.join("wps/Old/wallpaper.bmp")).unwrap(), b"old");
     }
 
     #[test]

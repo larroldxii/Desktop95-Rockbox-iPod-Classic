@@ -119,8 +119,6 @@ fn api(method: &str, body: &[u8]) -> Result<Value, store::Error> {
             store::delete_theme(&store::rockbox(&q.dev)?, &platform::user_folder(platform::Folder::Documents), &q.theme)?;
             return Ok(json!(true));
         }
-        "backups" => serde_json::to_value(store::list_backups(&platform::user_folder(platform::Folder::Documents))?),
-        "backup" => serde_json::to_value(store::read_backup(&platform::user_folder(platform::Folder::Documents), &q.name)?),
         "file" => serde_json::to_value(store::save_file(&platform::user_folder(platform::Folder::Downloads), &q.name, &q.data)?),
         "builds" => serde_json::to_value(startup::builds()),
         "startup" => serde_json::to_value(startup::read(&store::rockbox(&q.dev)?)?),
