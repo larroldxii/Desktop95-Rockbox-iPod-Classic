@@ -94,11 +94,15 @@ dialog{border:0;padding:24px;border-radius:20px;width:min(420px,calc(100vw - 32p
  .panel{padding:20px 18px}
  [role=tab]{font-size:12px}.cards .del{min-height:44px}.b,input[type=text],select{min-height:48px}.r{min-height:52px}#icons input{font-size:16px}
 }
-@media (max-width:930px) and (max-height:520px) and (orientation:landscape){
+/* An upright phone counts as landscape too while its keyboard is open, so the width decides. */
+@media (min-width:560px) and (max-width:930px) and (max-height:520px) and (orientation:landscape){
  main{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,1fr)}
  .look{padding:10px;gap:8px}.screen{padding:7px;width:min(100%,calc(58vh*4/3))}.seg button{min-height:36px;padding:0 9px;white-space:nowrap}
  .edit{border-radius:0;border-left:1px solid var(--line)}.tabs{order:0;padding:0 8px;border-top:0;border-bottom:1px solid var(--line)}[role=tab]{min-height:52px}[role=tab] svg{width:20px;height:20px}.panel{padding:14px}
 }
+/* An upright phone with its keyboard open: the preview makes room for what is being typed. It goes by height and not by focus,
+   because a tap on a button takes the focus away, and the button would move from under the finger. */
+@media (max-width:559px) and (max-height:480px){.look .screen,.look .seg{display:none}}
 .under{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:560px}#status{flex:1;min-width:0}
 .turn{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 10px;border:0;border-radius:10px;background:none;font-weight:500;color:var(--dim);cursor:pointer}.turn:hover:not(:disabled){color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent)}.turn:disabled{opacity:.45;cursor:default}
 .turn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
