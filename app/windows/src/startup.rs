@@ -72,7 +72,11 @@ fn line(rb: &Path) -> Option<Line> {
     let fits: Fits = serde_json::from_slice(include_bytes!("../../core/startup/dev.json")).expect("checked by a test");
     let mut model = [0; HEADER];
     fs::File::open(rb.join(PROGRAM)).and_then(|mut f| f.read_exact(&mut model)).ok()?;
-    let sizes = if model[4..] == *b"ip6g" { fits.ip6g } else { fits.ipvd };
+    let sizes = match &model[4..] {
+        b"ip6g" => fits.ip6g,
+        b"ipvd" => fits.ipvd,
+        _ => return None,
+    };
     let day = version.rsplit_once('-').filter(|(_, day)| day.len() == 6).and_then(|(_, day)| day.parse::<u32>().ok());
     // The number and the size are at bytes 6 and `size_at` of the file, after "RocK" or "RCOD", stored back to front.
     let opens = |file: &str, magic: &[u8; 4], size_at: usize, (number, size): (u16, u32)| {
@@ -341,6 +345,11 @@ mod tests {
                 assert_eq!(line(&rb), None, "{other}");
                 assert!(write(&rb, &read(&rb).unwrap().full.0).is_err());
             }
+            // The same version for another player.
+            version(&good);
+            fs::write(rb.join(PROGRAM), build(b"nn2x", 3, 1)).unwrap();
+            assert_eq!(line(&rb), None);
+            fs::write(rb.join(PROGRAM), &official).unwrap();
             version("4.0");
             assert_eq!(line(&rb), Some(Line::Release));
             let release = read(&rb).unwrap().full.0;

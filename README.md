@@ -95,7 +95,13 @@ The apps can also replace the logo Rockbox shows while it starts, with one of th
 
 ![The logo and the Starting iPod window over a design and over a picture](screenshots/startup-options.png)
 
-**Full screen** needs Rockbox 4.0 on the iPod, or a development version from 30 November 2026 or later. The app swaps Rockbox's program file, `.rockbox/rockbox.ipod`, for a [custom build of the same version](app/rockbox/README.md) that comes with it. The bar in the "Starting iPod" window really fills up while Rockbox starts, the lock screen works everywhere, and questions, messages, track info and the keyboard can be windows. It can also play a short startup sound. The build differs from normal Rockbox only in those things and the version name. The development version keeps changing. The app checks whether its build still fits the one on your iPod, and changes nothing if it doesn't. **This custom build has been tested in simulators only, not yet on a real iPod.**
+**Full screen** needs Rockbox 4.0 on the iPod, or a development version from 30 November 2026 or later. The app swaps Rockbox's program file, `.rockbox/rockbox.ipod`, for a [custom build of the same version](app/rockbox/README.md) that comes with it. The bar in the "Starting iPod" window really fills up while Rockbox starts, the lock screen works everywhere, and questions, messages, track info and the keyboard can be windows. It can also play a short startup sound. The build differs from normal Rockbox only in those things and the version name. **These custom builds have been tested in simulators only, not yet on a real iPod.**
+
+With the development version, keep in mind:
+
+- Builds from before 30 November 2026 don't fit. Update Rockbox first.
+- It changes nearly every day, so a later one may stop fitting too. The app checks this before it changes anything, and leaves your iPod as it is if its build doesn't fit. Then look for a new version of Desktop95.
+- Updating Rockbox removes the startup, with 4.0 as well. Put it on again afterwards.
 
 ![The progress bar filling up](screenshots/startup-bar.gif)
 
@@ -107,7 +113,7 @@ The apps can also replace the logo Rockbox shows while it starts, with one of th
 
 ![Startup strips](screenshots/startup-screens.png)
 
-The app checks the result before it replaces the file, and the bootloader isn't touched. The original stays on the iPod as `Desktop95-startup-original.ipod`, and "Use Rockbox logo" brings it back. Copy `rockbox.ipod` to your computer before the first change. Updating Rockbox brings back its own logo.
+The app checks the result before it replaces the file, and the bootloader isn't touched. The original stays on the iPod as `Desktop95-startup-original.ipod`, and "Use Rockbox logo" brings it back. Copy `rockbox.ipod` to your computer before the first change. Updating Rockbox removes your startup picture, full screen or strip, and brings back its own logo. You can put yours on again in the app.
 
 If the iPod doesn't start: hold Menu and Select until it restarts, then hold Select and Play for disk mode. Connect it, open the hidden `.rockbox` folder, delete `rockbox.ipod`, and rename `Desktop95-startup-original.ipod` to `rockbox.ipod`.
 
