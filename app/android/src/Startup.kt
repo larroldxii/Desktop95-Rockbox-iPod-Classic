@@ -1,15 +1,18 @@
 package desktop95.customizer
 
 import java.io.IOException
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * The picture Rockbox shows while it starts, inside its program file. The editor swaps the picture; this makes sure that
  * nothing else can change, and keeps a copy of the original. The same rules as in the Windows app (windows/src/startup.rs).
  *
- * Rockbox's own picture is a strip. For one that fills the screen, the app brings its own builds of Rockbox 4.0, which take
- * the place of the program file as a whole. [builds] returns the one for a model name.
+ * Rockbox's own picture is a strip. For one that fills the screen, the app brings its own builds of Rockbox, which take
+ * the place of the program file as a whole. There is one of Rockbox 4.0 and one of the development version. [asset] returns a
+ * file from core/startup.
  */
-class Startup(private val store: Store, private val builds: (String) -> ByteArray) {
+class Startup(private val store: Store, private val asset: (String) -> ByteArray) {
     fun now(): ByteArray {
         if (!store.has(PROGRAM)) throw IOException("Rockbox's program file, rockbox.ipod, isn't on this iPod.")
         val data = store.read(PROGRAM)
@@ -17,7 +20,37 @@ class Startup(private val store: Store, private val builds: (String) -> ByteArra
         return data
     }
 
-    fun full(program: ByteArray): ByteArray = builds(model(program))
+    /** The build for the iPod that [program] is from. If neither fits, [write] says so later. */
+    fun full(program: ByteArray): ByteArray {
+        val dev = (line() ?: if (find(program, OURS) >= 0 && find(program, OURS_RELEASE) < 0) DEV else RELEASE) == DEV
+        return asset(model(program) + (if (dev) "-dev" else "") + ".ipod")
+    }
+
+    /** Whether there is a full-screen build for the Rockbox on the iPod. */
+    fun fits(): Boolean = line() != null
+
+    /** Which of the builds fits the other files of the Rockbox on the iPod, or null. See the Windows app for the rules. */
+    private fun line(): String? {
+        if (!store.has(INFO)) return null
+        val version = String(store.read(INFO), Charsets.UTF_8).lineSequence().firstOrNull { it.startsWith("Version:") }?.substring(8)?.trim() ?: return null
+        if (Regex("v*4\\.0(?![0-9.])").find(version)?.range?.first == 0) return RELEASE
+        val fits = JSONObject(String(asset("dev.json"), Charsets.UTF_8))
+        if (!store.has(PROGRAM)) return null
+        val sizes = fits.optJSONObject(model(store.read(PROGRAM))) ?: return null
+        val day = Regex("-(\\d{6})$").find(version)?.groupValues?.get(1)?.toInt() ?: return null
+        val fit = day >= fits.getInt("since") && opens("rocks/viewers/properties.rock", "KcoR", 24, sizes.getJSONArray("plugin")) &&
+            opens("codecs/mpa.codec", "DOCR", 28, sizes.getJSONArray("codec"))
+        return if (fit) DEV else null
+    }
+
+    /** Whether the development build opens this file: the same number for its interface, and a size that is no larger. */
+    private fun opens(path: String, magic: String, sizeAt: Int, numberAndSize: JSONArray): Boolean {
+        if (!store.has(path)) return false
+        val head = store.read(path)
+        if (head.size < 32 || String(head, 0, 4, Charsets.ISO_8859_1) != magic) return false
+        fun value(at: Int, bytes: Int) = (bytes - 1 downTo 0).fold(0L) { sum, i -> sum * 256 + (head[at + i].toInt() and 255) }
+        return value(6, 2) == numberAndSize.getLong(0) && value(sizeAt, 4) <= numberAndSize.getLong(1)
+    }
 
     fun kept(): ByteArray? = if (store.has(ORIGINAL)) store.read(ORIGINAL) else null
 
@@ -33,18 +66,14 @@ class Startup(private val store: Store, private val builds: (String) -> ByteArra
             else -> sameProgram(now, data, STRIP)
         }
         if (!sound(data) || !known) throw IOException("The changed program file didn't pass the check, so nothing was changed.")
-        if (toFull && !wasFull && !rightVersion())
-            throw IOException("A full-screen picture needs Rockbox 4.0, and this iPod has another version. Update Rockbox first, or choose Strip.")
+        if (toFull && !wasFull && !fits())
+            throw IOException("A full-screen picture needs Rockbox 4.0 or a recent development version, and this iPod has another one. Update Rockbox first, or choose Strip. If yours is the newest, look for a new version of Desktop95.")
         // A copy from another Rockbox version is of no use any more. The app's own build never counts as an original.
         if (!wasFull && (kept == null || !sameProgram(kept, now, STRIP))) checkedWrite(ORIGINAL, now)
         // Complete and checked before it takes the old one's place, so a pulled cable can't leave half a program.
         checkedWrite(FRESH, data)
         store.replace(PROGRAM, FRESH)
     }
-
-    /** Whether the Rockbox on the iPod is the version that the full-screen builds fit. */
-    private fun rightVersion(): Boolean =
-        store.has(INFO) && Regex("(?m)^Version:\\s*v?4\\.0(?![0-9.])").containsMatchIn(String(store.read(INFO), Charsets.UTF_8))
 
     private fun checkedWrite(path: String, data: ByteArray) {
         store.write(path, data)
@@ -67,7 +96,7 @@ class Startup(private val store: Store, private val builds: (String) -> ByteArra
         private const val SCREEN = 320 * 240 * 2
         private const val HEADER = 8 // a 4-byte checksum and a 4-letter model name
 
-        private fun model(data: ByteArray) = String(data, 4, 4, Charsets.ISO_8859_1)
+        private fun model(data: ByteArray) = if (data.size < HEADER) "" else String(data, 4, 4, Charsets.ISO_8859_1)
 
         /** The same check the iPod's bootloader makes, for the iPod Classic (ip6g) and the 5th gen iPod (ipvd). */
         private fun sound(data: ByteArray): Boolean {
@@ -81,8 +110,13 @@ class Startup(private val store: Store, private val builds: (String) -> ByteArra
             return (0..3).all { data[it] == (sum ushr (24 - 8 * it)).toByte() }
         }
 
-        /** The version text of the app's own builds, older ones included. */
-        private val OURS = "4.0-Desktop95".toByteArray()
+        /** The end of the version text of the app's own builds, older ones included. */
+        private val OURS = "-Desktop95".toByteArray()
+        private val OURS_RELEASE = "4.0-Desktop95".toByteArray()
+
+        /** The Rockbox that a full-screen build belongs to. */
+        private const val RELEASE = "release"
+        private const val DEV = "dev"
 
         /** What comes before the 16 bytes that say where the startup picture's progress bar goes. */
         private val BAR = "Desktop95 bar 1\u0000".toByteArray()

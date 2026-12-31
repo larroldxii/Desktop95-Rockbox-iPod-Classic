@@ -2,12 +2,14 @@
 //!
 //! The editor swaps the picture; this file makes sure that nothing else can change, and keeps a copy of the original.
 //!
-//! Rockbox's own picture is a strip. For one that fills the screen, the app brings its own builds of Rockbox 4.0
+//! Rockbox's own picture is a strip. For one that fills the screen, the app brings its own builds of Rockbox
 //! (see rockbox/README.md), which take the place of the program file as a whole. The official one stays on the iPod.
+//! There is one of Rockbox 4.0 and one of the development version.
 
 use crate::store::{told, write_file, Bytes, Error};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 const PROGRAM: &str = "rockbox.ipod";
@@ -15,7 +17,7 @@ const ORIGINAL: &str = "Desktop95-startup-original.ipod";
 /// 320 x 98 pixels of two bytes, and the whole screen.
 const STRIP: usize = 320 * 98 * 2;
 const SCREEN: usize = 320 * 240 * 2;
-/// The version the full-screen builds are made from. Its other files, such as the codecs, stay as they are.
+/// The release the full-screen builds are made from. Its other files, such as the codecs, stay as they are.
 const VERSION: &str = "4.0";
 /// A 4-byte checksum and a 4-letter model name come before the program.
 const HEADER: usize = 8;
@@ -31,14 +33,72 @@ pub struct Startup {
 const CLASSIC: &[u8] = include_bytes!("../../core/startup/ip6g.ipod");
 const VIDEO: &[u8] = include_bytes!("../../core/startup/ipvd.ipod");
 
-fn full_build(program: &[u8]) -> &'static [u8] {
-    match &program[4..HEADER] {
-        b"ip6g" => CLASSIC,
+const CLASSIC_DEV: &[u8] = include_bytes!("../../core/startup/ip6g-dev.ipod");
+const VIDEO_DEV: &[u8] = include_bytes!("../../core/startup/ipvd-dev.ipod");
+
+/// The Rockbox that a full-screen build belongs to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Line {
+    Release,
+    Dev,
+}
+
+/// What the build of the development version works with, written by rockbox/build.sh. A program file only opens codecs and
+/// plugins with its own interface number, and that aren't made for a larger interface, which a newer version has.
+#[derive(Deserialize)]
+struct Fits {
+    /// The day of the oldest version it fits, as at the end of a development version's name.
+    since: u32,
+    ip6g: Sizes,
+    ipvd: Sizes,
+}
+
+/// The number and the size of each interface.
+#[derive(Deserialize)]
+struct Sizes {
+    plugin: (u16, u32),
+    codec: (u16, u32),
+}
+
+/// Which of the builds fits the other files of the Rockbox on the iPod.
+fn line(rb: &Path) -> Option<Line> {
+    let info = fs::read(rb.join("rockbox-info.txt")).unwrap_or_default();
+    let info = String::from_utf8_lossy(&info);
+    let version = info.lines().find_map(|line| line.strip_prefix("Version:")).unwrap_or_default().trim();
+    let rest = version.trim_start_matches('v').strip_prefix(VERSION);
+    if rest.is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.')) {
+        return Some(Line::Release);
+    }
+    let fits: Fits = serde_json::from_slice(include_bytes!("../../core/startup/dev.json")).expect("checked by a test");
+    let mut model = [0; HEADER];
+    fs::File::open(rb.join(PROGRAM)).and_then(|mut f| f.read_exact(&mut model)).ok()?;
+    let sizes = if model[4..] == *b"ip6g" { fits.ip6g } else { fits.ipvd };
+    let day = version.rsplit_once('-').filter(|(_, day)| day.len() == 6).and_then(|(_, day)| day.parse::<u32>().ok());
+    // The number and the size are at bytes 6 and `size_at` of the file, after "RocK" or "RCOD", stored back to front.
+    let opens = |file: &str, magic: &[u8; 4], size_at: usize, (number, size): (u16, u32)| {
+        let mut head = [0; 32];
+        let read = fs::File::open(rb.join(file)).and_then(|mut f| f.read_exact(&mut head));
+        let its_size = u32::from_le_bytes(head[size_at..size_at + 4].try_into().unwrap());
+        read.is_ok() && head[..4] == *magic && u16::from_le_bytes([head[6], head[7]]) == number && its_size <= size
+    };
+    let fit = day.is_some_and(|day| day >= fits.since)
+        && opens("rocks/viewers/properties.rock", b"KcoR", 24, sizes.plugin)
+        && opens("codecs/mpa.codec", b"DOCR", 28, sizes.codec);
+    fit.then_some(Line::Dev)
+}
+
+/// The build for the iPod that `program` is from. If neither fits, `write` says so later.
+fn full_build(rb: &Path, program: &[u8]) -> &'static [u8] {
+    let ours = || find(program, OURS).map(|_| if find(program, OURS_RELEASE).is_some() { Line::Release } else { Line::Dev });
+    match (&program[4..HEADER], line(rb).or_else(ours)) {
+        (b"ip6g", Some(Line::Dev)) => CLASSIC_DEV,
+        (b"ip6g", _) => CLASSIC,
+        (_, Some(Line::Dev)) => VIDEO_DEV,
         _ => VIDEO,
     }
 }
 
-/// Both full-screen builds and their license, for a theme that is shared as a zip.
+/// Both full-screen builds of the release and their license, for a theme that is shared as a zip.
 #[derive(Serialize)]
 pub struct Builds {
     ip6g: Bytes,
@@ -52,7 +112,7 @@ pub fn builds() -> Builds {
 
 pub fn read(rb: &Path) -> Result<Startup, Error> {
     let now = program(rb)?;
-    let full = Bytes(full_build(&now).to_vec());
+    let full = Bytes(full_build(rb, &now).to_vec());
     Ok(Startup { now: Bytes(now), kept: fs::read(rb.join(ORIGINAL)).ok().map(Bytes), full })
 }
 
@@ -63,6 +123,11 @@ fn program(rb: &Path) -> Result<Vec<u8>, Error> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => told("Rockbox's program file, rockbox.ipod, isn't on this iPod."),
         Err(e) => Err(e.into()),
     }
+}
+
+/// For the setup check: whether there is a full-screen build for the Rockbox on the iPod.
+pub fn fits(rb: &Path) -> bool {
+    line(rb).is_some()
 }
 
 /// For the setup check: "good", "missing" or "damaged", and whether it is the app's own build.
@@ -97,8 +162,9 @@ fn same_program(a: &[u8], b: &[u8], picture: usize) -> bool {
     }
 }
 
-/// The version text of the app's own builds, older ones included.
-const OURS: &[u8] = b"4.0-Desktop95";
+/// The end of the version text of the app's own builds, older ones included.
+const OURS: &[u8] = b"-Desktop95";
+const OURS_RELEASE: &[u8] = b"4.0-Desktop95";
 /// What comes before the 16 bytes that say where the startup picture's progress bar goes.
 const BAR: &[u8] = b"Desktop95 bar 1\0";
 /// What comes before the 144 bytes with the notes of the startup sound.
@@ -122,19 +188,11 @@ fn is_full_build(full: &[u8], data: &[u8]) -> bool {
     full.len() == data.len() && same_program(&blank(full), &blank(data), SCREEN)
 }
 
-/// Whether the Rockbox on the iPod is the version that the full-screen builds fit.
-fn right_version(rb: &Path) -> bool {
-    let info = fs::read_to_string(rb.join("rockbox-info.txt")).unwrap_or_default();
-    let version = info.lines().find_map(|line| line.strip_prefix("Version:")).unwrap_or_default().trim();
-    let rest = version.trim_start_matches('v').strip_prefix(VERSION);
-    rest.is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
-}
-
 pub fn write(rb: &Path, data: &[u8]) -> Result<(), Error> {
     let now = program(rb)?;
     let original = rb.join(ORIGINAL);
     let kept = fs::read(&original).ok().filter(|kept| sound(kept));
-    let full = full_build(&now);
+    let full = full_build(rb, &now);
     let (was_full, to_full) = (find(&now, OURS).is_some(), is_full_build(full, data));
     let known = if to_full {
         true
@@ -146,8 +204,8 @@ pub fn write(rb: &Path, data: &[u8]) -> Result<(), Error> {
     if !sound(data) || !known {
         return told("The changed program file didn't pass the check, so nothing was changed.");
     }
-    if to_full && !was_full && !right_version(rb) {
-        return told("A full-screen picture needs Rockbox 4.0, and this iPod has another version. Update Rockbox first, or choose Strip.");
+    if to_full && !was_full && line(rb).is_none() {
+        return told("A full-screen picture needs Rockbox 4.0 or a recent development version, and this iPod has another one. Update Rockbox first, or choose Strip. If yours is the newest, look for a new version of Desktop95.");
     }
     // A copy from another Rockbox version is of no use any more. The app's own build never counts as an original.
     if !was_full && !kept.is_some_and(|kept| same_program(&kept, &now, STRIP)) {
@@ -235,6 +293,73 @@ mod tests {
             assert!(write(&rb, &official).is_err());
             write(&rb, &full).unwrap();
             assert!(!rb.join(ORIGINAL).exists());
+        }
+    }
+
+    /// The first bytes of a plugin or codec: what kind it is, the number of its interface, and the interface's size.
+    fn part(rb: &Path, file: &str, magic: &[u8; 4], size_at: usize, (number, size): (u16, u32)) {
+        let mut head = [0; 40];
+        head[..4].copy_from_slice(magic);
+        head[6..8].copy_from_slice(&number.to_le_bytes());
+        head[size_at..size_at + 4].copy_from_slice(&size.to_le_bytes());
+        write_file(&rb.join(file), &head).unwrap();
+    }
+
+    #[test]
+    fn the_development_version_gets_its_own_build() {
+        let fits: Fits = serde_json::from_slice(include_bytes!("../../core/startup/dev.json")).unwrap();
+        for (model, start, sizes) in [(b"ip6g", 71, &fits.ip6g), (b"ipvd", 5, &fits.ipvd)] {
+            let rb = std::env::temp_dir().join(format!("d95-dev-{start}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&rb);
+            fs::create_dir_all(&rb).unwrap();
+            let official = build(model, start, 1);
+            fs::write(rb.join(PROGRAM), &official).unwrap();
+            let version = |v: &str| fs::write(rb.join("rockbox-info.txt"), format!("Target: ipod\nVersion: {v}\n")).unwrap();
+            let plugin = |p| part(&rb, "rocks/viewers/properties.rock", b"KcoR", 24, p);
+            let codec = |c| part(&rb, "codecs/mpa.codec", b"DOCR", 28, c);
+            let (p, c) = (sizes.plugin, sizes.codec);
+            let good = format!("0123456789-{}", fits.since);
+
+            // Without the codecs and plugins there is nothing to go by.
+            version(&good);
+            assert_eq!(line(&rb), None);
+            (plugin(p), codec(c));
+            assert_eq!(line(&rb), Some(Line::Dev));
+            // Interfaces that are only shorter are fine, as in Rockbox itself. Others aren't.
+            plugin((p.0, p.1 - 4));
+            assert_eq!(line(&rb), Some(Line::Dev));
+            for other in [(p.0 - 1, p.1), (p.0 + 1, p.1), (p.0, p.1 + 4)] {
+                plugin(other);
+                assert_eq!(line(&rb), None);
+            }
+            plugin(p);
+            codec((c.0, c.1 + 4));
+            assert_eq!(line(&rb), None);
+            codec(c);
+            for other in [&format!("0123456789-{}", fits.since - 1)[..], "3.15", "4.1", ""] {
+                version(other);
+                assert_eq!(line(&rb), None, "{other}");
+                assert!(write(&rb, &read(&rb).unwrap().full.0).is_err());
+            }
+            version("4.0");
+            assert_eq!(line(&rb), Some(Line::Release));
+            let release = read(&rb).unwrap().full.0;
+            version("0123456789M-991231");
+
+            let full = read(&rb).unwrap().full.0;
+            assert!(sound(&full) && full[4..8] == model[..] && full != release && find(&full, OURS).is_some() && find(&full, OURS_RELEASE).is_none());
+            assert!(find(&full, BAR).is_some() && find(&full, SOUND).is_some());
+            assert!(write(&rb, &release).is_err());
+            for next in [&painted(&full, 300_000, SCREEN), &full, &official] {
+                write(&rb, next).unwrap();
+                assert_eq!(&fs::read(rb.join(PROGRAM)).unwrap(), next);
+                assert_eq!(fs::read(rb.join(ORIGINAL)).unwrap(), official);
+            }
+            // The build that is there already keeps its line if the version can't be read any more.
+            write(&rb, &full).unwrap();
+            fs::remove_file(rb.join("rockbox-info.txt")).unwrap();
+            assert_eq!(read(&rb).unwrap().full.0, full);
+            let _ = fs::remove_dir_all(&rb);
         }
     }
 
