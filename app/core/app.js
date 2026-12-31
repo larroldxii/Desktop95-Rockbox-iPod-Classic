@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="2.16.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
+const VERSION="2.17.0",T=window.TEMPLATE, W=320, H=240, $=id=>document.getElementById(id);
 // The icon keys match icon-*.bmp; n = positions in T.names used for the label under it.
 const ICONS=[["files",[0]],["database",[1]],["playing",[2,3]],["settings",[4]],["recording",[5]],["playlists",[6]],["plugins",[7]],["system",[8]],["shortcuts",[9]],["radio",[10]],["item",[]]];
 const SWATCHES=["#000080","#800000","#C04000","#806000","#006000","#006868","#0050A0","#4B0082","#800060","#404040","#000000","#A01040"];
@@ -301,7 +301,8 @@ function thumbs(...views){document.querySelectorAll("[data-style]").forEach(b=>{
 /* ---------- startup screen ---------- */
 // Rockbox's logo is a plain 320x98 picture inside its program file, rockbox.ipod. Only those bytes and the checksum change,
 // so it stays the user's own Rockbox version. The same picture is in the builds for the iPod Classic and the iPod Video.
-// For a picture that fills the screen, the app swaps in its own build of Rockbox 4.0, with the picture at T.full[model].
+// For a picture that fills the screen, the app swaps in its own build of Rockbox. There is one of 4.0, with the
+// picture at T.full[model], and one of the development version, with it at T.full[model+"-dev"]. The native side picks the one that fits.
 const FULL=W*H*2,BOOT={w:W,h:98,y:10,size:W*98*2,probe:20132,bytes:"d9add9adb8a5b9a51aae169501004083",crc:637746765,sum:{ip6g:71,ipvd:5}};
 // The blocks in the "Starting iPod" window. On the full screen the custom Rockbox draws them while it starts, so the picture gets an
 // empty bar, and the program file says where the blocks go: 8 numbers after these 16 bytes.
@@ -332,14 +333,14 @@ function findLogo(u){
   return-1}
 function summed(u,start){let sum=start;for(let i=8;i<u.length;i++)sum=sum+u[i]>>>0;new DataView(u.buffer).setUint32(0,sum);return u}
 // Any version of the app's own build of Rockbox, going by the version text in it.
-const OURS=[..."4.0-Desktop95"].map(c=>c.charCodeAt(0));
-const isOurs=u=>{for(let i=u.indexOf(OURS[0]);i>=0;i=u.indexOf(OURS[0],i+1))if(OURS.every((v,j)=>u[i+j]===v))return true;return false};
+const has=(u,text)=>{const p=[...text].map(c=>c.charCodeAt(0));for(let i=u.indexOf(p[0]);i>=0;i=u.indexOf(p[0],i+1))if(p.every((v,j)=>u[i+j]===v))return true;return false};
+const isOurs=u=>has(u,"-Desktop95"),isDev=u=>!has(u,"4.0-Desktop95");
 // now = the program file on the iPod, kept = the copy made before the first change, if any, full = the app's build for this
 // iPod, pic = the new picture, or null for Rockbox's own logo, bar = where its blocks go, sound = one of SOUNDS or none. Returns the new file.
 function withStartup(now,kept,full,pic,bar,sound="none"){
   const model=String.fromCharCode(...now.subarray(4,8)),start=BOOT.sum[model];if(start===undefined)throw Error("This Rockbox is for another player. The startup screen works on the iPod Classic and the 5th gen iPod.");
-  const at0=T.full[model],isFull=isOurs(now);
-  if(isFull&&pic?.length!==FULL){if(!kept||findLogo(kept)<0)throw Error("The copy of the original Rockbox isn't on this iPod any more. Install Rockbox 4.0 again to get its logo back.");now=kept}
+  const at0=T.full[model+(isDev(full)?"-dev":"")],isFull=isOurs(now);
+  if(isFull&&pic?.length!==FULL){if(!kept||findLogo(kept)<0)throw Error("The copy of the original Rockbox isn't on this iPod any more. Install Rockbox again to get its logo back.");now=kept}
   if(pic?.length===FULL){if(!isFull)withStartup(now,kept,full,null);const out=full.slice(),o=new DataView(out.buffer),b=findText(out,BAR.name),c=rgb(barColor());out.set(pic,at0);[BAR.x,bar.y,BAR.w,BAR.h,BAR.pitch,bar.blocks,c[0]>>3<<11|c[1]>>2<<5|c[2]>>3].forEach((v,i)=>o.setUint16(b+i*2,v,true));putSound(o,findText(out,SOUND.name),sound);return summed(out,start)} // only if there is an original to go back to
   let at=findLogo(now),from=now;
   if(at<0&&kept&&kept.length===now.length&&(at=findLogo(kept))>=0){from=kept;for(let i=4;i<now.length;i++)if((i<at||i>=at+BOOT.size)&&now[i]!==kept[i]){at=-1;break}}
@@ -739,7 +740,7 @@ const syncQuick=()=>document.querySelectorAll("[data-quick]").forEach(s=>s.value
 function bootTools(){
   $("boot-tools").hidden=S.boot!=="own";$("boot-pos").value=S.bootPos;for(const k of["logo","win"])$("boot-"+k).checked=S.bootOn[S.boot][k];document.querySelectorAll("#boot-size button").forEach(b=>b.setAttribute("aria-pressed",!!b.dataset.full===S.bootFull));
   $("boot-sound").hidden=!S.bootFull;document.querySelectorAll("#sounds button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.sound===S.bootSound));$("play-sound").disabled=S.bootSound==="none";
-  $("boot-note").textContent=S.bootFull?"Uses a custom build of Rockbox 4.0, which the app puts on your iPod. The bar in the Starting iPod window really fills up, and the lock screen works on menus and lists too. Your iPod needs Rockbox 4.0 already.":"Keeps your own Rockbox and changes only its logo, a strip near the top of the screen."}
+  $("boot-note").textContent=S.bootFull?"Uses a custom build of Rockbox, which the app puts on your iPod. The bar in the Starting iPod window really fills up, and the lock screen works on menus and lists too. Your iPod needs Rockbox 4.0 or a recent development version already.":"Keeps your own Rockbox and changes only its logo, a strip near the top of the screen."}
 document.querySelectorAll("#boot-size button").forEach(b=>b.onclick=()=>{S.bootFull=!!b.dataset.full;bootTools();showView("boot")});
 $("sounds").append(...["none",...Object.keys(SOUNDS)].map(id=>{const b=document.createElement("button");b.dataset.sound=id;b.textContent=SOUNDS[id]?.label||"Off";b.onclick=()=>{S.bootSound=id;bootTools();draw();playSound(id)};return b}));
 $("play-sound").onclick=()=>playSound(S.bootSound);
@@ -756,7 +757,7 @@ async function putStartup(own){
   try{
     if(!dev())throw Error("Find your iPod first, in the Save tab.");
     const go=own?"Put on iPod":"Use Rockbox logo";
-    if(await ask(own?"Startup screen":"Rockbox logo",(own?"Put this startup screen on your iPod?":"Bring back the logo Rockbox came with?")+(own&&S.bootFull?"\n\nThis swaps Rockbox's program file for the custom build of Rockbox 4.0. The original stays on the iPod, and Use Rockbox logo brings it back.":"\n\nThis changes Rockbox's program file.")+" Don't unplug the iPod until it's done.",[["Cancel",""],[go,"y"]])==="y"){
+    if(await ask(own?"Startup screen":"Rockbox logo",(own?"Put this startup screen on your iPod?":"Bring back the logo Rockbox came with?")+(own&&S.bootFull?"\n\nThis swaps Rockbox's program file for a custom build of the same version. The original stays on the iPod, and Use Rockbox logo brings it back.":"\n\nThis changes Rockbox's program file.")+" Don't unplug the iPod until it's done.",[["Cancel",""],[go,"y"]])==="y"){
       say("Reading Rockbox…");const r=await Host.startup(dev()),out=withStartup(b64bytes(r.now),r.kept?b64bytes(r.kept):null,b64bytes(r.full),own?pixels565(bootCanvas(S.boot,true)):null,barOf(S.boot),S.bootSound);
       say("Writing…");await Host.keepStartup(dev(),bytesB64(out));end=own?"Startup screen saved":"Rockbox logo is back";
       await ask("Done",`${own?"Your startup screen is":"The Rockbox logo is back"} on the iPod.\n\n${Host.eject}\n\nTo see it, turn the iPod off and on again.`,[["OK","ok"]])}
@@ -911,10 +912,13 @@ function setupSteps(look,d){
   out.push(d.program==="good"?["ok",rest[0],""]:["bad","Rockbox is incomplete",`Rockbox's program file is ${d.program==="missing"?"missing":"damaged or for another player"}. Install Rockbox again with Rockbox Utility.`+pc,...get]);
   out.push(MODELS[d.target]?["ok",rest[1],MODELS[d.target]]:d.target?["bad","Rockbox for another player",`This Rockbox is for another player (${d.target}). Desktop95 is made for the iPod Classic and the 5th gen iPod.`]:["unsure","Unknown iPod","The app can't tell which iPod this Rockbox is for, because its rockbox-info.txt is missing."]);
   const v=/^v?(\d+)\.(\d+)(?![\d.]*\d*-?[a-f\d]{7})/.exec(d.version),n=v&&v[1]*100+ +v[2];
-  out.push(n===400?["ok",rest[2],""]:n&&n<400?["bad","Rockbox is too old",`This iPod has Rockbox ${d.version}, which is too old for these themes. Update it with Rockbox Utility.`+pc,...get]
+  const dev=!n&&/^[a-f\d]{7,}M?-\d{6}$/.test(d.version);
+  out.push(n===400?["ok",rest[2],""]:dev&&d.fits?["ok","Rockbox development version",`${d.version}. Full-screen startup works with it too.`]
+    :dev?["unsure","Another development version",`This iPod has Rockbox ${d.version}. Themes should work, but the custom Rockbox for full-screen startup doesn't fit it. Update Rockbox to the newest development version. If you have that, look for a new version of Desktop95.`]
+    :n&&n<400?["bad","Rockbox is too old",`This iPod has Rockbox ${d.version}, which is too old for these themes. Update it with Rockbox Utility.`+pc,...get]
     :["unsure","Another Rockbox version",d.version?`This iPod has Rockbox ${d.version}. Desktop95 was only tested with 4.0. Themes may work, but the full-screen startup won't.`:"The app can't tell which version of Rockbox this is. Desktop95 is made for 4.0.",...get]);
   out.push(d.started?["ok",rest[3],"It has run on this iPod before."]:["unsure","Rockbox hasn't started yet","There is no sign yet that Rockbox has run on this iPod. Eject it, then hold Menu and Select until it restarts. If Apple's own menu comes up, install Rockbox again and include the bootloader."+pc,...get]);
-  out.push(d.full?["ok","Custom Rockbox","Full-screen startup and the lock screen in menus work."]:["extra","Custom Rockbox (optional)","For a full-screen startup picture and the lock screen in menus. You can add it in the Wallpaper tab, under Startup screen.",...(n===400&&d.program==="good"?["Show me",()=>{tab("t-wall");$("boot-size").scrollIntoView({block:"center"});$("boot-size").querySelector("button").focus({preventScroll:true})}]:[])]);
+  out.push(d.full?["ok","Custom Rockbox","Full-screen startup and the lock screen in menus work."]:["extra","Custom Rockbox (optional)","For a full-screen startup picture and the lock screen in menus. You can add it in the Wallpaper tab, under Startup screen.",...(d.fits&&d.program==="good"?["Show me",()=>{tab("t-wall");$("boot-size").scrollIntoView({block:"center"});$("boot-size").querySelector("button").focus({preventScroll:true})}]:[])]);
   return out}
 const MARK={ok:["✓","Done"],bad:["!","Missing"],unsure:["?","Check this"],extra:["+","Optional"],later:["","Not checked yet"]};
 async function checkSetup(){

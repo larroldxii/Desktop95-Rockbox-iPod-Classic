@@ -191,7 +191,7 @@ class MainActivity : Activity() {
 
     private fun store(q: JSONObject) = SafStore(contentResolver, Uri.parse(q.getString("dev")))
 
-    private fun startup(q: JSONObject) = Startup(store(q)) { model -> assets.open("startup/$model.ipod").use { it.readBytes() } }
+    private fun startup(q: JSONObject) = Startup(store(q)) { name -> assets.open("startup/$name").use { it.readBytes() } }
 
     private fun themes(q: JSONObject) = Themes(store(q))
 

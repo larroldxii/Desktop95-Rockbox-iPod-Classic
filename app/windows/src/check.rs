@@ -44,6 +44,8 @@ pub struct Rockbox {
     pub program: &'static str,
     /// Whether the program is the app's own build, for full-screen startup pictures.
     pub full: bool,
+    /// Whether the app has such a build for this Rockbox.
+    pub fits: bool,
     /// Rockbox writes these files itself, so they show that it has run.
     pub started: bool,
 }
@@ -69,6 +71,7 @@ pub fn look(root: &Path) -> Rockbox {
         version: value("Version:"),
         program,
         full,
+        fits: startup::fits(&rb),
         started: ["playername.txt", "config.cfg", ".resume.cfg", ".playlist_control"].iter().any(|f| rb.join(f).is_file()),
     }
 }
@@ -93,7 +96,7 @@ mod tests {
         assert_eq!((seen.target.as_str(), seen.version.as_str(), seen.program, seen.full, seen.started), ("ipod6g", "4.0", "damaged", false, true));
         write_file(&rb.join("rockbox.ipod"), include_bytes!("../../core/startup/ip6g.ipod")).unwrap();
         let seen = look(&root);
-        assert_eq!((seen.program, seen.full), ("good", true));
+        assert_eq!((seen.program, seen.full, seen.fits), ("good", true, true));
         let _ = fs::remove_dir_all(&root);
     }
 

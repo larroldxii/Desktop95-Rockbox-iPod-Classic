@@ -9,7 +9,7 @@ The [MIT license](LICENSE) covers this project's own code, including the artwork
 - Kotlin standard library, inside the Android app: [Apache License 2.0](licenses/Kotlin-Apache-2.0.txt).
 - Rust packages inside the Windows app: listed in `app/windows/Cargo.lock`, each under its own license.
 
-- Rockbox: `app/core/startup/*.ipod`, also inside both apps, are modified builds of Rockbox 4.0, and `app/rockbox/full-screen-startup.patch` is a change to it. Copyright the Rockbox contributors, [GNU GPL, version 2 or later](licenses/Rockbox-GPL-2.0.txt), no warranty. Source: https://github.com/Rockbox/rockbox at tag `v4.0-final` plus that patch, both attached to the release.
+- Rockbox: `app/core/startup/*.ipod`, also inside both apps, are modified builds of Rockbox 4.0 and, with `-dev` in their name, of its development version, and `app/rockbox/full-screen-startup.patch` and `full-screen-startup-dev.patch` are the changes to them. Copyright the Rockbox contributors, [GNU GPL, version 2 or later](licenses/Rockbox-GPL-2.0.txt), no warranty. Source: https://github.com/Rockbox/rockbox at tag `v4.0-final` and at commit `13a4ff189b521dac30e00b8c6f218b04bcb35278` plus those patches, all attached to the release.
 
 The rest of Rockbox, such as its codecs and plugins, is not included. This project is not affiliated with Apple, Microsoft or Rockbox.
 
