@@ -123,7 +123,7 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 | Windows app | File handling and the editor, on Linux | Not confirmed yet, setup check included |
 | Android app | The editor, in a browser | Not confirmed yet, setup check included |
 
-"Simulator" means the Rockbox 4.0 simulators for `ipod6g` and `ipodvideo`, 320x240, and for the custom Rockbox also the one of the development version for `ipod6g`. Tried something that isn't confirmed? Please [open an issue](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/issues) and say how it went.
+"Simulator" means the Rockbox 4.0 simulators for `ipod6g` and `ipodvideo`, 320x240, and for the custom Rockbox also those of the development version. Tried something that isn't confirmed? Please [open an issue](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/issues) and say how it went.
 
 ## All downloads
 
