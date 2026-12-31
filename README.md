@@ -19,7 +19,7 @@ You need an iPod Classic or a 5th gen iPod, its USB cable and a computer.
 
 ![The setup check in the Save tab, on an iPod without Rockbox](screenshots/setup-check.png)
 
-Want the plain theme without an app? Unzip [Desktop95-theme.zip](downloads/Desktop95-theme.zip) onto the iPod's main folder, then do step 6.
+Want the plain theme without an app? Unzip [Desktop95-theme.zip](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest/download/Desktop95-theme.zip) onto the iPod's main folder, then do step 6.
 
 **Does Malwarebytes or another antivirus close the app?** The app isn't digitally signed, and changing Rockbox's program file on the iPod can look like ransomware to it. Don't restart the iPod yet. Open `.rockbox` on it and check that `rockbox.ipod` is there. The app keeps your original beside it, as `Desktop95-startup-original.ipod`. You can also put the startup on without the app touching the iPod: use **Share as zip** in the Save tab and copy the files over by hand.
 
@@ -37,7 +37,7 @@ The Hi-Fi level meters follow the music on each side, whatever the volume is. He
 
 ![Looks](screenshots/looks.png)
 
-**Twelve color schemes**, or make your own.
+**Twelve color schemes**, or make your own. Match the wallpaper makes one from the colors in your picture.
 
 ![Color schemes](screenshots/color-schemes.png)
 
@@ -79,7 +79,7 @@ You can hide icons you don't use (Settings always stays), change their order, an
 
 **Share as zip**, in the Save tab, packs your theme and, if you like, your full-screen startup into one file. Whoever gets it only needs Rockbox 4.0 on an iPod Classic or 5th gen iPod. They copy the files over by hand, with the steps in `READ ME FIRST.txt`, and don't need the app.
 
-There is also a highlight color, a black and white filter, and undo and redo for everything. Pictures come from a file or an image link. Presets keep whole designs in the app, and one can be shared as a `.desktop95` file that others open in theirs. The Save tab shows the Desktop95 themes on the iPod and can open, rename, copy or delete them. Themes from elsewhere are left alone, and a backup is kept before anything is deleted or overwritten.
+There is also a highlight color, a black and white filter, and undo and redo for everything. Pictures come from a file or an image link, and on Windows you can also drop them on the window or paste them. The app keeps what you are working on, and offers it again the next time if you closed it without saving a preset. Presets keep whole designs in the app, and one can be shared as a `.desktop95` file that others open in theirs. The Save tab shows the Desktop95 themes on the iPod and can open, rename, copy or delete them. Themes from elsewhere are left alone, and a backup is kept before anything is deleted or overwritten. Backups are listed below the themes, and Restore puts one back without replacing anything.
 
 ## Lock screen
 
@@ -127,13 +127,13 @@ If the iPod doesn't start: hold Menu and Select until it restarts, then hold Sel
 
 ## All downloads
 
-Get the newest version from the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest). The same files are also here:
+Everything is on the [Releases page](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest):
 
-- [Windows setup](downloads/Desktop95-2.15.0-Setup.exe) (2.15.0): installs the app with a Start menu entry and an uninstaller. No administrator rights needed.
-- [Windows app without setup](downloads/Desktop95-2.15.0-no-setup.zip) (2.15.0): unzip it and run Desktop95.exe. Keep both files together.
-- [Android app](downloads/Desktop95-2.15.0.apk) (2.15.0)
-- [Rockbox changes](downloads/Rockbox-4.0-Desktop95-source.zip): the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
-- [Desktop95 theme](downloads/Desktop95-theme.zip) on its own: unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
+- The file ending in `Setup.exe`: installs the Windows app with a Start menu entry and an uninstaller. No administrator rights needed.
+- The one ending in `no-setup.zip`: the Windows app without setup. Unzip it and run Desktop95.exe. Keep both files together.
+- The one ending in `.apk`: the Android app.
+- `Rockbox-4.0-Desktop95-source.zip`: the source patch, build script and license for the custom Rockbox. The rest of the source is [Rockbox at tag v4.0-final](https://github.com/Rockbox/rockbox/tree/v4.0-final), also attached to the release.
+- [`Desktop95-theme.zip`](https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic/releases/latest/download/Desktop95-theme.zip): the theme on its own. Unzip it onto the iPod's main folder, then choose it in Settings > Theme Settings > Browse Theme Files.
 
 The setup check never installs or changes Rockbox itself, it only links to the official pages. The apps come from an unknown publisher as far as Windows and Android can tell, so both may warn before running them.
 
