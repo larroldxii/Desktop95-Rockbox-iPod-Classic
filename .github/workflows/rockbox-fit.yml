@@ -1,0 +1,36 @@
+# Opens an issue when the newest Rockbox development version no longer fits our full-screen startup builds, and closes it
+# when they fit again. A run only fails if the check itself couldn't be done, for example without a download.
+name: Rockbox fit
+
+on:
+  schedule:
+    - cron: "23 7 * * 1,4" # Mondays and Thursdays, after Rockbox's daily build
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: rockbox-fit
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare with the newest Rockbox
+        id: check
+        run: |
+          python3 app/rockbox/check.py "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FITS: ${{ steps.check.outputs.fits }}
+          TITLE: Full-screen startup doesn't fit the newest Rockbox development version
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: sh app/rockbox/report.sh "$RUNNER_TEMP/report.md"

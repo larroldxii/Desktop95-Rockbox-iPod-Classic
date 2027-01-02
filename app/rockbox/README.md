@@ -27,6 +27,8 @@ The development version changes nearly every day, but what counts are two interf
 
 When a later development version changes an interface, this build doesn't fit it, and the app says so and changes nothing. Then the build has to be made again from a newer commit.
 
+GitHub checks this on Mondays and Thursdays (`.github/workflows/rockbox-fit.yml`, which runs `check.py`), against Rockbox's newest daily build. If a build doesn't fit, it opens an issue that says which iPod and which version, and closes it once both fit. A failed run only means that the check couldn't be done, for example because a download failed. To run it by hand: Actions, Rockbox fit, **Run workflow**. `check.py` has the app's rule once more, so change both together. GitHub turns the schedule off after 60 days without activity in the repository, and the Actions tab can turn it on again.
+
 ## Build
 
 `sh build.sh release <Rockbox source> <empty work folder>` writes both program files of 4.0 and `offsets.json`, which says where the picture is. With `dev` in place of `release` it does the same for the development version, and writes `dev.json`.
