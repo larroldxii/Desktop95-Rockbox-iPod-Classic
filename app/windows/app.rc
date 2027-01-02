@@ -15,8 +15,8 @@ BEGIN
       VALUE "InternalName", "desktop95"
       VALUE "OriginalFilename", "Desktop95.exe"
       VALUE "Comments", "https://github.com/larroldxii/Desktop95-Rockbox-iPod-Classic"
-      VALUE "FileVersion", "2.17.1.0"
-      VALUE "ProductVersion", "2.17.1.0"
+      VALUE "FileVersion", "2.17.2.0"
+      VALUE "ProductVersion", "2.17.2.0"
     END
   END
   BLOCK "VarFileInfo"
