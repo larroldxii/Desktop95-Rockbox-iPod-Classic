@@ -5,7 +5,8 @@ name: Rockbox fit
 on:
   schedule:
     - cron: "23 7 * * 1,4" # Mondays and Thursdays, after Rockbox's daily build
-  workflow_dispatch:
+  push:
+    branches: [claude/rockbox-fit-trial]
 
 permissions: {}
 
